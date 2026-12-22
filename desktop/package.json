@@ -1,0 +1,22 @@
+{
+  "name": "@dawlance/desktop",
+  "version": "1.0.0",
+  "description": "Dawlance Franchise Inventory Management System",
+  "author": "Dawlance Franchise",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "tsc && electron .",
+    "build": "tsc && electron-builder --win",
+    "rebuild-native": "electron-rebuild -f -w better-sqlite3",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^3.6.0",
+    "@types/node": "^22.7.5",
+    "7zip-bin": "^5.2.0",
+    "electron": "28.3.3",
+    "electron-builder": "^24.9.1",
+    "typescript": "^5.6.3"
+  }
+}

@@ -1,0 +1,33 @@
+.field { display: flex; flex-direction: column; gap: 2px; }
+.fieldRow { display: flex; align-items: center; }
+
+.label { font-size: 11px; font-weight: 500; color: var(--color-gray-700); }
+.labelInline { font-size: 11px; font-weight: 500; color: var(--color-gray-700); width: 120px; min-width: 120px; text-align: right; padding-right: 8px; }
+
+.select {
+  height: 26px;
+  padding: 0 24px 0 8px;
+  border: 1px solid var(--color-gray-300);
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-family: inherit;
+  background: var(--color-white);
+  color: var(--color-black);
+  width: 100%;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  cursor: pointer;
+}
+
+.select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-primary);
+}
+
+.select:disabled { background-color: var(--color-gray-100); color: var(--color-gray-500); cursor: not-allowed; }
+
+.error .select { border-color: var(--color-error); }
+.errorMsg { font-size: 10px; color: var(--color-error); }

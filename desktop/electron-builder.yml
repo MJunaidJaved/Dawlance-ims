@@ -1,0 +1,82 @@
+﻿appId: com.dawlance.ims
+productName: Dawlance IMS
+copyright: Copyright Â© 2024-2026
+
+directories:
+  output: dist-installer
+  buildResources: build
+
+files:
+  - dist/**/*
+  - assets/**/*
+  - package.json
+
+extraResources:
+  # Backend: compiled JS + package.json (needed so Node.js runs it as ESM)
+  - from: ../backend
+    to: backend
+    filter:
+      - dist/**/*
+      - "!dist/**/*.map"
+      - "!dist/**/*.ts"
+      - package.json
+
+  # better-sqlite3 native module (hoisted to root node_modules by npm workspaces)
+  - from: ../node_modules/better-sqlite3
+    to: backend/node_modules/better-sqlite3
+    filter:
+      - "**/*.node"
+      - package.json
+      - "lib/**/*"
+      - "prebuilds/**/*"
+
+  # Frontend built assets
+  - from: ../frontend/dist
+    to: frontend
+    filter:
+      - "**/*"
+      - "!**/*.map"
+
+  # Shared compiled types
+  - from: ../shared/dist
+    to: shared
+    filter:
+      - "**/*"
+      - "!**/*.map"
+      - "!**/*.ts"
+
+  # Dawlance catalog photos (thumbnails + galleries), served by the backend
+  - from: ../assets/catalog-images
+    to: catalog-images
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: "Dawlance-IMS-Setup-${version}.${ext}"
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Dawlance IMS
+  perMachine: false
+  deleteAppDataOnUninstall: false
+
+# Disable publish/auto-update — offline-first app, no update server
+publish: null
+
+# Skip native module rebuild — desktop has none; native addons are in extraResources
+npmRebuild: false
+
+# Pack app code â€” native modules must be unpacked
+asar: true
+asarUnpack:
+  - "**/*.node"
+  - "**/better-sqlite3/**"

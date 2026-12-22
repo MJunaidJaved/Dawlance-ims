@@ -1,0 +1,11 @@
+import { Router } from 'express';
+import type { ClosingController } from '../controllers/closing.controller.js';
+import type { PermissionGuard } from '../middlewares/permission.js';
+
+export function closingRoutes(ctrl: ClosingController, guard: PermissionGuard): Router {
+  const r = Router();
+  r.post('/', guard.require('closing.create'), ctrl.create);
+  r.post('/:id/reopen', guard.require('closing.reopen'), ctrl.reopen);
+  r.get('/:id', guard.require('closing.create'), ctrl.findById);
+  return r;
+}

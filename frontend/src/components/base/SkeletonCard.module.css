@@ -1,0 +1,41 @@
+.card {
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-200);
+  padding: 10px 14px;
+  min-width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shimmer {
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--color-gray-200) 25%,
+    var(--color-gray-100) 50%,
+    var(--color-gray-200) 75%
+  );
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.label {
+  height: 10px;
+  width: 55%;
+}
+
+.value {
+  height: 24px;
+  width: 70%;
+}
+
+.footer {
+  height: 8px;
+  width: 40%;
+}
+
+@keyframes shimmer {
+  0%   { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}

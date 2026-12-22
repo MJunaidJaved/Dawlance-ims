@@ -1,0 +1,148 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+
+.panels {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.listPanel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-white);
+}
+
+.detailPanel {
+  width: var(--detailpanel-width);
+  min-width: var(--detailpanel-width);
+  background: var(--color-white);
+  border-left: 1px solid var(--color-gray-200);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.detailPanel.hidden {
+  width: 0;
+  min-width: 0;
+}
+
+.detailHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-gray-200);
+  flex-shrink: 0;
+}
+
+.detailTitle {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-black);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detailClose {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--color-gray-500);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  line-height: 1;
+}
+
+.detailClose:hover {
+  background: var(--color-gray-100);
+  color: var(--color-black);
+}
+
+.detailActions {
+  display: flex;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--color-gray-100);
+  flex-shrink: 0;
+}
+
+.detailBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+}
+
+.detailTabs {
+  display: flex;
+  border-bottom: 1px solid var(--color-gray-200);
+  flex-shrink: 0;
+  padding: 0 10px;
+}
+
+.detailTab {
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-gray-700);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  margin-bottom: -1px;
+  white-space: nowrap;
+}
+
+.detailTab.active {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.detailKV {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 1px 0;
+}
+
+.detailLabel {
+  font-size: 11px;
+  color: var(--color-gray-500);
+  text-align: right;
+  padding: 3px 8px 3px 0;
+  line-height: 20px;
+}
+
+.detailValue {
+  font-size: 12px;
+  color: var(--color-black);
+  padding: 3px 0;
+  line-height: 20px;
+}
+
+.formBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--color-gray-50);
+}
+
+.formBodyNoPad {
+  flex: 1;
+  overflow-y: auto;
+  background: var(--color-gray-50);
+}

@@ -1,0 +1,31 @@
+export interface PlanTemplateRow {
+  readonly id: string;
+  readonly name: string;
+  readonly sale_type: 'installment' | 'credit';
+  readonly pricing_method: string;
+  readonly markup_value: number;
+  readonly markup_on: string;
+  readonly installments_count: number | null;
+  readonly frequency: string;
+  readonly rounding_unit: number;
+  readonly rounding_remainder_to: string;
+  readonly advance_type: string;
+  readonly advance_value: number;
+  readonly advance_is_minimum: number;
+  readonly guarantors_required: number;
+  readonly required_documents: string;
+  readonly late_fee_type: string;
+  readonly late_fee_value: number;
+  readonly late_fee_max: number | null;
+  readonly grace_days: number;
+  readonly default_after_missed: number | null;
+  readonly early_settle_type: string;
+  readonly early_settle_value: number;
+  readonly credit_days: number | null;
+  readonly salesperson_can_edit: number;
+  readonly is_active: number;
+  readonly created_by: string;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+}

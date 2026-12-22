@@ -1,0 +1,13 @@
+.money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sm  { font-size: 11px; }
+.md  { font-size: 12px; }
+.lg  { font-size: 14px; font-weight: 700; }
+.kpi { font-size: 20px; font-weight: 700; }
+
+.positive { color: var(--color-black); }
+.negative { color: var(--color-error); }
+.credit   { color: var(--color-success); }

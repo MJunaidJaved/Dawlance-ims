@@ -1,0 +1,38 @@
+{
+  "name": "dawlance-ims",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Offline-first inventory, credit and installment system for a Dawlance franchise",
+  "workspaces": [
+    "shared",
+    "backend",
+    "cloud",
+    "frontend",
+    "desktop"
+  ],
+  "scripts": {
+    "build:shared": "npm run build --workspace=@dawlance/shared",
+    "build": "npm run build --workspaces --if-present",
+    "dev:backend": "npm run dev --workspace=@dawlance/backend",
+    "dev:cloud": "npm run dev --workspace=@dawlance/cloud",
+    "dev:frontend": "npm run dev --workspace=@dawlance/frontend",
+    "dev:desktop": "npm run dev --workspace=@dawlance/desktop",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "allowScripts": {
+    "electron@28.3.3": true,
+    "better-sqlite3@13.2.0": true,
+    "esbuild@0.28.2": true,
+    "7zip-bin@5.2.0": true
+  },
+  "devDependencies": {
+    "7zip-bin": "^5.2.0",
+    "app-builder-bin": "^4.0.0",
+    "electron-builder": "^24.13.3",
+    "sharp": "^0.35.6"
+  }
+}

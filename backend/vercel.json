@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "installCommand": "cd .. && npm install",
+  "buildCommand": "cd .. && npm run build:shared && cd backend && npm run build",
+  "builds": [
+    {
+      "src": "api/index.ts",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": [
+          "src/db/migrations/**",
+          "src/db/migrations-pg/**",
+          "src/data/**/*.json",
+          "dist/**"
+        ]
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "api/index.ts"
+    }
+  ]
+}

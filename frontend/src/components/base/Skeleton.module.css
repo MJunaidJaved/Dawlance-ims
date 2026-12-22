@@ -1,0 +1,22 @@
+.row {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--color-gray-200);
+  gap: 8px;
+}
+.row:nth-child(even) { background: var(--color-gray-100); }
+
+.cell {
+  height: 10px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-gray-200) 25%, var(--color-gray-100) 50%, var(--color-gray-200) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}

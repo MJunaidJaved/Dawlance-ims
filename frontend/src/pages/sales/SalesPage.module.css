@@ -1,0 +1,738 @@
+/* POS Sales Screen — full-height, no scroll on the shell */
+
+.salesPage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-gray-50);
+}
+
+/* ── Category tab bar ── */
+.categoryTabs {
+  display: flex;
+  height: 36px;
+  min-height: 36px;
+  background: var(--bg-category-bar);
+  border-bottom: 1px solid var(--color-gray-300);
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.categoryTabs::-webkit-scrollbar { display: none; }
+
+.tab {
+  padding: 0 16px;
+  height: 36px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-gray-600);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tab:hover { color: var(--color-primary); }
+
+.tabActive {
+  color: var(--color-primary);
+  background: var(--color-white);
+  border-bottom-color: var(--color-primary);
+}
+
+/* ── Main body ── */
+.body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* ── Product area ── */
+.productArea {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.productGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+/* ── Product card ── */
+.productCard {
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.1s, transform 0.1s;
+  display: flex;
+  flex-direction: column;
+}
+
+.productCard:hover {
+  border-color: var(--color-primary);
+  transform: translateY(-1px);
+}
+
+.productCard:hover .addBadge { opacity: 1; }
+
+.productCardDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.productImage {
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--color-gray-100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.productImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.productImagePlaceholder {
+  font-size: 28px;
+  color: var(--color-gray-300);
+}
+
+.productInfo {
+  padding: 6px 7px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.productName {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-black);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+.productModel {
+  font-size: 11px;
+  color: var(--color-gray-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.productPrice {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-primary);
+  margin-top: 2px;
+}
+
+.stockIn    { font-size: 10px; color: var(--color-success); display: flex; align-items: center; gap: 4px; }
+.stockLow   { font-size: 10px; color: var(--color-warning); display: flex; align-items: center; gap: 4px; }
+.stockOut   { font-size: 10px; color: var(--color-error); font-weight: 600; display: flex; align-items: center; gap: 4px; }
+
+.dotGreen {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #43A047;
+  flex-shrink: 0;
+}
+
+.dotRed {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: #E53935;
+  flex-shrink: 0;
+}
+
+.addBadge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  background: var(--color-primary);
+  color: var(--color-white);
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.1s;
+  line-height: 1;
+}
+
+.emptyGrid {
+  grid-column: 1 / -1;
+  padding: 40px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--color-gray-400);
+}
+
+/* ── Invoice panel ── */
+.invoicePanel {
+  width: 320px;
+  min-width: 320px;
+  max-width: 320px;
+  background: var(--color-white);
+  border-left: 1px solid var(--color-gray-200);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.invoiceHeader {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-gray-800);
+  flex-shrink: 0;
+  background: var(--color-primary);
+}
+
+.invoiceTitle {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-white);
+}
+
+/* Customer section */
+.customerSection {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-gray-100);
+  flex-shrink: 0;
+  position: relative;
+}
+
+.customerNone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.customerNoneText {
+  flex: 1;
+  font-size: 11px;
+  color: var(--color-gray-400);
+  font-style: italic;
+}
+
+.customerSelectBtn {
+  font-size: 11px;
+  padding: 3px 8px;
+  background: var(--color-primary);
+  color: var(--color-white);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.customerSelected {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.customerName {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-black);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.customerPhone {
+  font-size: 11px;
+  color: var(--color-gray-500);
+}
+
+.customerBalance {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-error);
+}
+
+.customerDeselect {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-gray-100);
+  border: none;
+  border-radius: 50%;
+  font-size: 11px;
+  cursor: pointer;
+  color: var(--color-gray-600);
+  flex-shrink: 0;
+}
+
+/* Customer search overlay */
+.customerOverlay {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  background: var(--color-white);
+  border: 1px solid var(--color-gray-300);
+  border-top: none;
+  box-shadow: 0 4px 8px rgba(0,0,0,0.12);
+  max-height: 280px;
+  display: flex;
+  flex-direction: column;
+}
+
+.customerOverlaySearch {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-gray-100);
+  flex-shrink: 0;
+}
+
+.customerOverlayInput {
+  width: 100%;
+  height: 26px;
+  font-size: 12px;
+  padding: 0 8px;
+  border: 1px solid var(--color-gray-300);
+  border-radius: var(--radius-sm);
+  outline: none;
+  box-sizing: border-box;
+}
+
+.customerOverlayInput:focus { border-color: var(--color-primary); }
+
+.customerOverlayList {
+  overflow-y: auto;
+  flex: 1;
+}
+
+.customerOverlayItem {
+  padding: 6px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--color-gray-50);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.customerOverlayItem:hover { background: var(--color-primary-light); }
+
+.customerOverlayName {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-black);
+}
+
+.customerOverlayMeta {
+  font-size: 11px;
+  color: var(--color-gray-500);
+  display: flex;
+  gap: 8px;
+}
+
+.customerOverlayBalance {
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+.customerOverlayEmpty {
+  padding: 12px 10px;
+  font-size: 12px;
+  color: var(--color-gray-400);
+  text-align: center;
+}
+
+.customerOverlayAdd {
+  padding: 6px 10px;
+  border-top: 1px solid var(--color-gray-200);
+  flex-shrink: 0;
+}
+
+.customerOverlayAddBtn {
+  width: 100%;
+  font-size: 12px;
+  padding: 5px;
+  background: transparent;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  color: var(--color-primary);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* Invoice items */
+.invoiceItems {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.invoiceEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+  font-size: 12px;
+  color: var(--color-gray-400);
+  padding: 24px 10px;
+}
+
+.invoiceItem {
+  display: flex;
+  align-items: flex-start;
+  padding: 7px 10px;
+  gap: 6px;
+  border-bottom: 1px solid var(--color-gray-100);
+}
+
+.invoiceItemInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.invoiceItemName {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-black);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.invoiceItemSerial {
+  font-size: 10px;
+  color: var(--color-gray-500);
+}
+
+.invoiceItemControls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.qtyBtn {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--color-gray-100);
+  border: 1px solid var(--color-gray-200);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--color-gray-700);
+  line-height: 1;
+}
+
+.qtyBtn:hover { background: var(--color-gray-200); }
+
+.qtyValue {
+  width: 24px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.removeBtn {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--color-gray-400);
+  border-radius: var(--radius-sm);
+}
+
+.removeBtn:hover { background: var(--color-gray-100); color: var(--color-error); }
+
+.invoiceItemPrice {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-black);
+  flex-shrink: 0;
+  text-align: right;
+  min-width: 70px;
+}
+
+/* Totals */
+.totalsSection {
+  border-top: 1px solid var(--color-gray-300);
+  padding: 8px 10px;
+  flex-shrink: 0;
+}
+
+.totalRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 0;
+}
+
+.totalLabel {
+  font-size: 12px;
+  color: var(--color-gray-600);
+}
+
+.totalValue {
+  font-size: 12px;
+  color: var(--color-black);
+}
+
+.totalPayableRow .totalLabel {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-black);
+}
+
+/* Sale type */
+.saleTypeSection {
+  padding: 8px 10px;
+  border-top: 1px solid var(--color-gray-100);
+  flex-shrink: 0;
+}
+
+.saleTypeLabel {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--color-gray-500);
+  margin-bottom: 4px;
+}
+
+.radioGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.radioItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--color-gray-700);
+}
+
+.radioItem input[type="radio"] {
+  accent-color: var(--color-primary);
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+
+.planSelector {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.planInfo {
+  font-size: 11px;
+  color: var(--color-gray-600);
+  background: var(--color-gray-50);
+  border: 1px solid var(--color-gray-200);
+  padding: 6px 8px;
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 2px 0;
+}
+
+.planInfoLabel { font-size: 11px; color: var(--color-gray-500); }
+.planInfoValue { font-size: 11px; font-weight: 600; }
+
+.guarantorWarning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--color-warning);
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+/* Proceed button */
+.proceedSection {
+  padding: 8px 10px;
+  border-top: 1px solid var(--color-gray-200);
+  flex-shrink: 0;
+}
+
+.proceedBtn {
+  width: 100%;
+  height: 36px;
+  background: var(--color-primary);
+  color: var(--color-white);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.proceedBtn:disabled {
+  background: var(--color-gray-300);
+  color: var(--color-gray-500);
+  cursor: not-allowed;
+}
+
+.proceedBtn:not(:disabled):hover { background: var(--color-primary-hover); }
+
+/* Hold badge */
+.holdCount {
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--color-accent);
+  color: var(--color-white);
+  border-radius: 10px;
+  padding: 1px 5px;
+  margin-left: 2px;
+}
+
+/* Checkout dialog content */
+.checkoutSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.checkoutSummary {
+  background: var(--color-gray-50);
+  border: 1px solid var(--color-gray-200);
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.checkoutSummaryItem {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  font-size: 12px;
+  border-bottom: 1px solid var(--color-gray-100);
+}
+
+.checkoutSummaryItem:last-child { border-bottom: none; }
+
+.checkoutTotal {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-primary);
+  padding: 6px 10px;
+  background: var(--color-primary-light);
+  border: 1px solid var(--color-primary);
+  margin-top: 4px;
+}
+
+.changeDisplay {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-success);
+  padding: 6px 10px;
+  background: var(--color-gray-50);
+  border: 1px solid var(--color-gray-200);
+  display: flex;
+  justify-content: space-between;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-gray-600);
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+/* ── Skeleton / shimmer ── */
+@keyframes shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position:  400px 0; }
+}
+
+.skeletonBlock {
+  background: linear-gradient(90deg, var(--color-gray-100) 25%, var(--color-gray-200) 50%, var(--color-gray-100) 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+.skeletonLine {
+  border-radius: 3px;
+  display: block;
+  background: linear-gradient(90deg, var(--color-gray-100) 25%, var(--color-gray-200) 50%, var(--color-gray-100) 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+/* Receipt dialog */
+.receiptBody {
+  text-align: center;
+  padding: 16px;
+}
+
+.receiptIcon { font-size: 32px; margin-bottom: 8px; }
+.receiptTitle { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+.receiptSub { font-size: 12px; color: var(--color-gray-500); }
+
+.receiptActions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 16px;
+}
