@@ -99,3 +99,12 @@
   background: var(--color-gray-200);
   margin: 2px 0;
 }
+
+@media (max-width: 768px) {
+  .menubar { height: var(--menubar-height); overflow-x: auto; scrollbar-width: none; }
+  .menubar::-webkit-scrollbar { display: none; }
+  .item { padding: 0 14px; font-size: 13px; min-height: 44px; }
+  .right { font-size: 12px; gap: 8px; }
+  .clock { font-size: 12px; }
+  .dropItem { padding: 10px 16px; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+}

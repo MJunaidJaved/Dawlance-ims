@@ -2,6 +2,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   width: 100vw;
   overflow: hidden;
 }
@@ -43,4 +44,16 @@
   width: 0;
   min-width: 0;
   overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .shell { overflow: auto; }
+  .content { flex-direction: column; overflow: auto; }
+  .detailPanel {
+    width: 100%;
+    min-width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--color-gray-200);
+  }
+  .detailPanel.hidden { display: none; }
 }

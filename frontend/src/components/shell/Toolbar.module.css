@@ -101,3 +101,10 @@
 .searchInput::placeholder {
   color: var(--color-gray-500);
 }
+
+@media (max-width: 768px) {
+  .toolbar { height: var(--toolbar-height); padding: 0 8px; gap: 4px; flex-wrap: wrap; min-height: var(--toolbar-height); height: auto; }
+  .btn { height: 36px; padding: 0 10px; font-size: 13px; }
+  .searchInput { width: 100%; min-width: 120px; height: 36px; font-size: 16px; }
+  .search { flex: 1; min-width: 120px; }
+}

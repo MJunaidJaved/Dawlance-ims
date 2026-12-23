@@ -62,10 +62,13 @@
 
   /* Layout */
   --menubar-height:    28px;
-  --toolbar-height:    32px;
+  --toolbar-height:    36px;
   --statusbar-height:  22px;
   --treenav-width:     180px;
   --detailpanel-width: 350px;
+
+  /* Responsive breakpoint */
+  --bp-mobile: 768px;
 }
 
 html {
@@ -82,6 +85,7 @@ body {
   color: var(--color-black);
   background-color: var(--bg-topbar);
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   user-select: none;
 }
@@ -116,3 +120,19 @@ img { max-width: 100%; display: block; }
 ::-webkit-scrollbar-track { background: var(--color-gray-100); }
 ::-webkit-scrollbar-thumb { background: var(--color-gray-300); border-radius: 2px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--color-gray-500); }
+
+/* ── Mobile overrides ── */
+@media (max-width: 768px) {
+  html { font-size: 14px; }
+  body {
+    font-size: 14px;
+    user-select: auto;
+    overflow: auto;
+  }
+  button { font-size: 14px; }
+  input, select, textarea { font-size: 16px; }
+  :root {
+    --menubar-height: 44px;
+    --toolbar-height: 44px;
+  }
+}

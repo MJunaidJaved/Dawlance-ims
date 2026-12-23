@@ -160,14 +160,14 @@
 .dotGreen {
   width: 6px; height: 6px;
   border-radius: 50%;
-  background: #43A047;
+  background: var(--color-success);
   flex-shrink: 0;
 }
 
 .dotRed {
   width: 6px; height: 6px;
   border-radius: 50%;
-  background: #E53935;
+  background: var(--color-error);
   flex-shrink: 0;
 }
 
@@ -734,4 +734,45 @@
   gap: 8px;
   justify-content: center;
   margin-top: 16px;
+}
+
+/* ── Mobile responsive ── */
+@media (max-width: 768px) {
+  .body { flex-direction: column; overflow: auto; }
+
+  .invoicePanel {
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--color-gray-200);
+    max-height: 50vh;
+  }
+
+  .productArea { min-height: 40vh; }
+
+  .categoryTabs { height: 44px; min-height: 44px; }
+  .tab { height: 44px; padding: 0 14px; font-size: 14px; }
+
+  .addBadge { opacity: 1; width: 28px; height: 28px; font-size: 16px; }
+
+  .qtyBtn { width: 36px; height: 36px; font-size: 16px; }
+  .removeBtn { width: 32px; height: 32px; font-size: 14px; }
+  .customerDeselect { width: 32px; height: 32px; font-size: 14px; }
+
+  .customerOverlayInput { height: 40px; font-size: 16px; }
+  .customerOverlayItem { padding: 10px; min-height: 44px; }
+
+  .customerSelectBtn { padding: 8px 14px; font-size: 13px; }
+
+  .proceedBtn { height: 48px; font-size: 15px; }
+
+  .invoiceItem { padding: 10px; }
+  .invoiceItemName { font-size: 14px; }
+
+  .productName { font-size: 13px; }
+  .productPrice { font-size: 14px; }
+  .stockIn, .stockLow, .stockOut { font-size: 11px; }
+
+  .productGrid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
 }

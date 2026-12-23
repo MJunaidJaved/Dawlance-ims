@@ -77,3 +77,11 @@
   flex: 1;
   overflow-y: auto;
 }
+
+@media (max-width: 768px) {
+  .kpiRow { flex-wrap: wrap; }
+  .kpiRow > * { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .panels { grid-template-columns: 1fr; }
+  .panel { min-height: 200px; }
+  .body { overflow-y: auto; }
+}
