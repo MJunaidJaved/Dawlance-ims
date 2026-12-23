@@ -1,30 +1,34 @@
 import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import express, { type Request, type Response, type NextFunction } from 'express';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
-console.log('[BOOT] api/index.ts loaded — v2');
+console.log('[BOOT] api/index.ts loaded — v3');
 
 let app: express.Express;
 let bootError: Error | null = null;
 
+function base64urlDecode(str: string): Buffer {
+  return Buffer.from(str.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+}
+
 try {
-  console.log('[BOOT] loadConfig...');
   const { loadConfig } = await import('../src/config/index.js');
   const cfg = loadConfig();
   console.log('[BOOT] config loaded', {
-    DB_DRIVER: cfg.DB_DRIVER,
     HAS_DATABASE_URL: !!cfg.DATABASE_URL,
-    LOG_LEVEL: cfg.LOG_LEVEL,
-    JWT_SECRET_SET: cfg.JWT_SECRET !== 'change-me-before-production',
+    HAS_JWT_SECRET: !!cfg.JWT_SECRET && cfg.JWT_SECRET !== 'change-me-before-production',
   });
 
   if (!cfg.DATABASE_URL) {
     throw new Error('DATABASE_URL is required for the web deployment');
   }
 
-  console.log('[BOOT] importing pg...');
-  const pg = await import('pg');
-  console.log('[BOOT] pg imported');
+  const supabaseJwtSecret = process.env.SUPABASE_JWT_SECRET;
+  if (!supabaseJwtSecret) {
+    throw new Error('SUPABASE_JWT_SECRET is required for the web deployment');
+  }
 
+  const pg = await import('pg');
   const pool = new pg.default.Pool({
     connectionString: cfg.DATABASE_URL,
     max: 10,
@@ -33,65 +37,112 @@ try {
   });
 
   console.log('[BOOT] testing pg connection...');
-  const testResult = await pool.query('SELECT 1 AS ok');
-  console.log('[BOOT] pg connection OK:', testResult.rows[0]);
+  await pool.query('SELECT 1 AS ok');
+  console.log('[BOOT] pg connection OK');
 
   console.log('[BOOT] running migrations...');
   const { migratePg } = await import('../src/db/migratePg.js');
-  const applied = await migratePg(pool);
-  console.log('[BOOT] migrations done, applied:', applied);
+  await migratePg(pool);
+  console.log('[BOOT] migrations done');
 
-  console.log('[BOOT] importing driver + services...');
   const { PostgresDriver } = await import('../src/db/postgresDriver.js');
   const { AsyncUnitOfWork } = await import('../src/db/asyncTransaction.js');
   const { AsyncAuditRepository } = await import('../src/repositories/asyncAudit.repository.js');
   const { AsyncAuditWriter } = await import('../src/services/asyncAudit.writer.js');
-  const { AuthUserRepository, AuthRoleRepository, AuthDeviceRepository } = await import('../src/repositories/authLookup.repository.js');
   const { CategoryRepository } = await import('../src/repositories/category.repository.js');
   const { ProductRepository } = await import('../src/repositories/product.repository.js');
-  const { AuthService } = await import('../src/services/auth.service.js');
   const { CategoryService } = await import('../src/services/category.service.js');
   const { ProductService } = await import('../src/services/product.service.js');
-  const { AuthController } = await import('../src/controllers/auth.controller.js');
   const { CategoryController } = await import('../src/controllers/category.controller.js');
   const { ProductController } = await import('../src/controllers/product.controller.js');
-  const { authRoutes } = await import('../src/routes/auth.routes.js');
   const { categoryRoutes } = await import('../src/routes/category.routes.js');
   const { productRoutes } = await import('../src/routes/product.routes.js');
-  const { buildAuthMiddleware } = await import('../src/middlewares/auth.js');
   const { PermissionGuard } = await import('../src/middlewares/permission.js');
   const { buildErrorHandler } = await import('../src/middlewares/errorHandler.js');
   const { JsonLogger } = await import('../src/utils/logger.js');
   const { UuidV7Generator } = await import('../src/utils/id.js');
   const { SystemClock } = await import('../src/utils/dates.js');
-  const { Pbkdf2Hasher } = await import('../src/utils/password.js');
-  console.log('[BOOT] all imports done');
+  console.log('[BOOT] imports done');
 
   const logger = new JsonLogger(cfg.LOG_LEVEL);
   const clock = new SystemClock();
   const ids = new UuidV7Generator();
-  const passwordHasher = new Pbkdf2Hasher();
 
   const driver = new PostgresDriver(pool);
   const asyncUow = new AsyncUnitOfWork(driver);
   const asyncAuditRepo = new AsyncAuditRepository(driver);
   const asyncAuditWriter = new AsyncAuditWriter(asyncAuditRepo, ids, clock);
-
-  const authUserRepo = new AuthUserRepository(driver);
-  const authRoleRepo = new AuthRoleRepository(driver);
-  const authDeviceRepo = new AuthDeviceRepository(driver);
   const categoryRepo = new CategoryRepository(driver);
   const productRepo = new ProductRepository(driver);
 
-  const authService = new AuthService(authUserRepo, authRoleRepo, authDeviceRepo, passwordHasher, clock, cfg.JWT_SECRET);
   const categoryService = new CategoryService(categoryRepo, asyncAuditWriter, asyncUow, ids, clock);
   const productService = new ProductService(productRepo, categoryRepo, asyncAuditWriter, asyncUow, ids, clock);
 
-  const authCtrl = new AuthController(authService);
   const categoryCtrl = new CategoryController(categoryService);
   const productCtrl = new ProductController(productService);
   const guard = new PermissionGuard();
-  const authMiddleware = buildAuthMiddleware(authService);
+
+  // All permissions — any authenticated Supabase user is a full admin
+  const ALL_PERMISSIONS = [
+    'user.manage', 'role.manage', 'branch.manage', 'device.manage', 'device.revoke',
+    'setting.read', 'setting.write', 'category.manage', 'product.manage',
+    'supplier.manage', 'purchase.create', 'purchase.read', 'inventory.read',
+    'inventory.adjust', 'transfer.create', 'transfer.receive', 'customer.create',
+    'customer.read', 'customer.update', 'guarantor.manage', 'plan_template.manage',
+    'sale.create', 'sale.read', 'sale_return.create', 'installment.read',
+    'installment.restructure', 'payment.create', 'payment.read', 'payment.verify',
+    'adjustment.create', 'reversal.create', 'repossession.create',
+    'closing.create', 'closing.reopen', 'import.run', 'report.read',
+  ] as const;
+
+  // Supabase JWT auth middleware — verifies token with HMAC-SHA256
+  function supabaseAuth(req: Request, res: Response, next: NextFunction) {
+    const token = req.headers.authorization?.replace('Bearer ', '');
+    if (!token) {
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token required' } });
+      return;
+    }
+
+    const parts = token.split('.');
+    if (parts.length !== 3) {
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid token' } });
+      return;
+    }
+
+    const [header, payload, signature] = parts;
+    const expected = createHmac('sha256', supabaseJwtSecret!)
+      .update(`${header}.${payload}`)
+      .digest();
+    const actual = base64urlDecode(signature!);
+
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid token signature' } });
+      return;
+    }
+
+    const claims = JSON.parse(base64urlDecode(payload!).toString()) as {
+      sub?: string;
+      email?: string;
+      exp?: number;
+      role?: string;
+    };
+
+    if (claims.exp && claims.exp * 1000 < Date.now()) {
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token expired' } });
+      return;
+    }
+
+    req.actor = {
+      userId: claims.sub ?? 'unknown',
+      deviceId: 'web',
+      branchId: 'web',
+      roleId: 'owner',
+      permissions: ALL_PERMISSIONS,
+      isOwner: true,
+    };
+
+    next();
+  }
 
   app = express();
 
@@ -120,10 +171,11 @@ try {
     res.json({ data: { status: 'ok', driver: 'postgres', now: clock.nowIso() } });
   });
 
-  app.use('/api/auth', authRoutes(authCtrl));
-  app.use('/api', authMiddleware);
+  // All API routes require Supabase auth
+  app.use('/api', supabaseAuth);
   app.use('/api/categories', categoryRoutes(categoryCtrl, guard));
   app.use('/api/products', productRoutes(productCtrl, guard));
+
   app.use(buildErrorHandler(logger));
 
   console.log('[BOOT] app ready');

@@ -2,12 +2,12 @@
 import { useNavigate } from 'react-router-dom';
 import { Input } from '@/components/base/Input.js';
 import { useAuth } from '@/hooks/useAuth.js';
-import { getApiBase, ROUTES } from '@/utils/constants.js';
-import type { User } from '@/types/index.js';
+import { ROUTES } from '@/utils/constants.js';
+import { supabase } from '@/lib/supabase.js';
 import styles from './LoginPage.module.css';
 
 export function LoginPage() {
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -20,24 +20,31 @@ export function LoginPage() {
     setLoading(true);
 
     try {
-      const res = await fetch(`${getApiBase()}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
       });
 
-      const json = await res.json() as {
-        data?: { user: User; token: string; actor: { deviceId: string; branchId: string } };
-        error?: { message: string };
-      };
-
-      if (!res.ok) {
-        setError(json.error?.message ?? 'Login failed');
+      if (authError) {
+        setError(authError.message);
         return;
       }
 
-      if (json.data) {
-        login(json.data.user, json.data.token, json.data.actor.deviceId, json.data.actor.branchId);
+      if (data.session) {
+        login(
+          {
+            id: data.user.id,
+            full_name: data.user.email ?? 'Admin',
+            username: data.user.email ?? '',
+            role_id: 'owner',
+            role: 'Owner',
+            permissions: [],
+            all_branches: true,
+          },
+          data.session.access_token,
+          'web',
+          'web',
+        );
         navigate(ROUTES.SALES_POS);
       }
     } catch {
@@ -55,18 +62,15 @@ export function LoginPage() {
           <div className={styles.subtitle}>Franchise Management System</div>
         </div>
         <div className={styles.body}>
-          <div className={styles.title}>Sign In</div>
+          <div className={styles.title}>Admin Sign In</div>
           <form className={styles.fields} onSubmit={handleSubmit}>
-            <Input label="Username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" required />
+            <Input label="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required />
             <Input label="Password" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required />
             {error && <div className={styles.error}>{error}</div>}
             <button type="submit" className={styles.submitBtn} disabled={loading}>
               {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
-        </div>
-        <div className={styles.footer}>
-          Default: <strong>admin</strong> / <strong>admin123</strong>
         </div>
       </div>
     </div>
