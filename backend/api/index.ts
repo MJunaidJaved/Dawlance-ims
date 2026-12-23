@@ -27,6 +27,11 @@ try {
   if (!supabaseJwtSecret) {
     throw new Error('SUPABASE_JWT_SECRET is required for the web deployment');
   }
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseAnonKey) {
+    throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY are required for the web deployment');
+  }
 
   const pg = await import('pg');
   const pool = new pg.default.Pool({
@@ -171,7 +176,54 @@ try {
     res.json({ data: { status: 'ok', driver: 'postgres', now: clock.nowIso() } });
   });
 
-  // All API routes require Supabase auth
+  // Login — proxies to Supabase Auth so frontend never sees Supabase keys
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    try {
+      const { email, password } = req.body as { email?: string; password?: string };
+      if (!email || !password) {
+        res.status(400).json({ error: { code: 'VALIDATION', message: 'Email and password required' } });
+        return;
+      }
+
+      const sbRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': supabaseAnonKey!,
+        },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const sbJson = await sbRes.json() as {
+        access_token?: string;
+        user?: { id: string; email: string };
+        error?: string;
+        error_description?: string;
+        msg?: string;
+      };
+
+      if (!sbRes.ok || !sbJson.access_token) {
+        res.status(401).json({
+          error: {
+            code: 'AUTH_FAILED',
+            message: sbJson.error_description ?? sbJson.msg ?? sbJson.error ?? 'Invalid credentials',
+          },
+        });
+        return;
+      }
+
+      res.json({
+        data: {
+          token: sbJson.access_token,
+          user: { id: sbJson.user?.id, email: sbJson.user?.email },
+        },
+      });
+    } catch (err) {
+      res.status(500).json({ error: { code: 'INTERNAL', message: (err as Error).message } });
+    }
+  });
+
+  // All other API routes require Supabase auth
   app.use('/api', supabaseAuth);
   app.use('/api/categories', categoryRoutes(categoryCtrl, guard));
   app.use('/api/products', productRoutes(productCtrl, guard));

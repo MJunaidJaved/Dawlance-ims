@@ -2,8 +2,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Input } from '@/components/base/Input.js';
 import { useAuth } from '@/hooks/useAuth.js';
-import { ROUTES } from '@/utils/constants.js';
-import { supabase } from '@/lib/supabase.js';
+import { getApiBase, ROUTES } from '@/utils/constants.js';
 import styles from './LoginPage.module.css';
 
 export function LoginPage() {
@@ -20,28 +19,34 @@ export function LoginPage() {
     setLoading(true);
 
     try {
-      const { data, error: authError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
+      const res = await fetch(`${getApiBase()}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
       });
 
-      if (authError) {
-        setError(authError.message);
+      const json = await res.json() as {
+        data?: { token: string; user: { id: string; email: string } };
+        error?: { message: string };
+      };
+
+      if (!res.ok) {
+        setError(json.error?.message ?? 'Login failed');
         return;
       }
 
-      if (data.session) {
+      if (json.data) {
         login(
           {
-            id: data.user.id,
-            full_name: data.user.email ?? 'Admin',
-            username: data.user.email ?? '',
+            id: json.data.user.id,
+            full_name: json.data.user.email,
+            username: json.data.user.email,
             role_id: 'owner',
             role: 'Owner',
             permissions: [],
             all_branches: true,
           },
-          data.session.access_token,
+          json.data.token,
           'web',
           'web',
         );
