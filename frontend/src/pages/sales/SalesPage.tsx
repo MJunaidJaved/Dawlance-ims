@@ -365,7 +365,7 @@ function CustomerSearchOverlay({ onSelect, onNewCustomer, onClose }: {
   const dq = useDebounce(q, 300);
   const inputRef = useRef<HTMLInputElement>(null);
   const { data: cusData, loading } = useQuery<Customer[]>(`/api/customers?q=${encodeURIComponent(dq)}`);
-  const matches = cusData ?? [];
+  const matches = Array.isArray(cusData) ? cusData : [];
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   return (

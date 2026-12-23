@@ -80,8 +80,11 @@ export function CustomerDetailPage() {
   const { data: installments, loading: installmentsLoading } = useQuery<InstallmentPlan[]>(id ? `/api/customers/${id}/installments` : null);
   const { data: ledger, loading: ledgerLoading } = useQuery<LedgerRow[]>(id ? `/api/customers/${id}/ledger` : null);
 
-  const totalPaid = useMemo(() => (payments ?? []).reduce((s, p) => s + p.amount, 0), [payments]);
-  const totalPurchaseAmount = useMemo(() => (sales ?? []).reduce((s, sa) => s + sa.total_payable, 0), [sales]);
+  const safePayments = Array.isArray(payments) ? payments : [];
+  const safeSales = Array.isArray(sales) ? sales : [];
+  const safeInstallments = Array.isArray(installments) ? installments : [];
+  const totalPaid = useMemo(() => safePayments.reduce((s, p) => s + p.amount, 0), [safePayments]);
+  const totalPurchaseAmount = useMemo(() => safeSales.reduce((s, sa) => s + sa.total_payable, 0), [safeSales]);
 
   const TABS: { key: TabKey; label: string }[] = [
     { key: 'overview',      label: 'Overview' },
@@ -217,15 +220,15 @@ export function CustomerDetailPage() {
               <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, textTransform: 'uppercase', color: 'var(--color-gray-600)' }}>Recent Purchases</div>
               <DataTable
                 columns={saleCols}
-                rows={(sales ?? []).slice(0, 5)}
+                rows={safeSales.slice(0, 5)}
                 rowKey={r => r.id}
                 loading={salesLoading}
                 onDoubleClick={s => navigate(`/sales/${s.id}`)}
                 emptyMessage="No purchases yet"
               />
-              {(sales ?? []).length > 5 && (
+              {safeSales.length > 5 && (
                 <button onClick={() => setTab('purchases')} style={{ fontSize: 12, color: 'var(--color-primary)', background: 'none', border: 'none', cursor: 'pointer', padding: '6px 0' }}>
-                  View all {sales!.length} purchases →
+                  View all {safeSales.length} purchases →
                 </button>
               )}
             </div>
@@ -235,14 +238,14 @@ export function CustomerDetailPage() {
               <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, textTransform: 'uppercase', color: 'var(--color-gray-600)' }}>Recent Payments</div>
               <DataTable
                 columns={paymentCols}
-                rows={(payments ?? []).slice(0, 5)}
+                rows={safePayments.slice(0, 5)}
                 rowKey={r => r.id}
                 loading={paymentsLoading}
                 emptyMessage="No payments recorded"
               />
-              {(payments ?? []).length > 5 && (
+              {safePayments.length > 5 && (
                 <button onClick={() => setTab('payments')} style={{ fontSize: 12, color: 'var(--color-primary)', background: 'none', border: 'none', cursor: 'pointer', padding: '6px 0' }}>
-                  View all {payments!.length} payments →
+                  View all {safePayments.length} payments →
                 </button>
               )}
             </div>
@@ -250,20 +253,20 @@ export function CustomerDetailPage() {
         )}
 
         {tab === 'purchases' && (
-          <DataTable columns={saleCols} rows={sales ?? []} rowKey={r => r.id} loading={salesLoading} onDoubleClick={s => navigate(`/sales/${s.id}`)} emptyMessage="No purchases yet" />
+          <DataTable columns={saleCols} rows={safeSales} rowKey={r => r.id} loading={salesLoading} onDoubleClick={s => navigate(`/sales/${s.id}`)} emptyMessage="No purchases yet" />
         )}
 
         {tab === 'payments' && (
-          <DataTable columns={paymentCols} rows={payments ?? []} rowKey={r => r.id} loading={paymentsLoading} emptyMessage="No payments recorded" />
+          <DataTable columns={paymentCols} rows={safePayments} rowKey={r => r.id} loading={paymentsLoading} emptyMessage="No payments recorded" />
         )}
 
         {tab === 'installments' && (
           <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
             {installmentsLoading ? (
               <div style={{ padding: 20, fontSize: 13, color: 'var(--color-gray-500)' }}>Loading installment plans...</div>
-            ) : (installments ?? []).length === 0 ? (
+            ) : safeInstallments.length === 0 ? (
               <div style={{ padding: 20, fontSize: 13, color: 'var(--color-gray-400)', textAlign: 'center' }}>No installment plans</div>
-            ) : (installments ?? []).map(plan => (
+            ) : safeInstallments.map(plan => (
               <div key={plan.id} style={{ border: '1px solid var(--color-gray-200)', background: 'var(--color-white)' }}>
                 <div
                   onClick={() => setExpandedPlan(expandedPlan === plan.id ? null : plan.id)}
@@ -320,7 +323,7 @@ export function CustomerDetailPage() {
         )}
 
         {tab === 'ledger' && (
-          <DataTable columns={ledgerCols} rows={ledger ?? []} rowKey={(_, i) => String(i)} loading={ledgerLoading} emptyMessage="No transactions yet" />
+          <DataTable columns={ledgerCols} rows={Array.isArray(ledger) ? ledger : []} rowKey={(_, i) => String(i)} loading={ledgerLoading} emptyMessage="No transactions yet" />
         )}
 
         {tab === 'profile' && customer && (

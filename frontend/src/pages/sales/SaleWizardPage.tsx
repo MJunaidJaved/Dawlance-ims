@@ -131,8 +131,8 @@ export function SaleWizardPage() {
     }
   }
 
-  const selectedCustomer = (customers ?? []).find(c => c.id === customerId);
-  const selectedTemplate = (templates ?? []).find(t => t.id === planTemplateId);
+  const selectedCustomer = (Array.isArray(customers) ? customers : []).find(c => c.id === customerId);
+  const selectedTemplate = (Array.isArray(templates) ? templates : []).find(t => t.id === planTemplateId);
 
   const stepActions = {
     customer: [
@@ -182,7 +182,7 @@ export function SaleWizardPage() {
             />
             <Select label="Customer" value={customerId} onChange={e => setCustomerId(e.target.value)}>
               <option value="">Select customer...</option>
-              {(customers ?? []).map(c => (
+              {(Array.isArray(customers) ? customers : []).map(c => (
                 <option key={c.id} value={c.id}>{c.full_name} — {c.phone || c.customer_no}</option>
               ))}
             </Select>
@@ -190,7 +190,7 @@ export function SaleWizardPage() {
               <>
                 <Select label="Installment Plan" value={planTemplateId} onChange={e => setPlanTemplateId(e.target.value)}>
                   <option value="">Select plan...</option>
-                  {(templates ?? []).map(t => <option key={t.id} value={t.id}>{t.name}{t.installments_count ? ` (${t.installments_count} months)` : ''}</option>)}
+                  {(Array.isArray(templates) ? templates : []).map(t => <option key={t.id} value={t.id}>{t.name}{t.installments_count ? ` (${t.installments_count} months)` : ''}</option>)}
                 </Select>
                 <Input
                   label="Advance Payment (PKR)"

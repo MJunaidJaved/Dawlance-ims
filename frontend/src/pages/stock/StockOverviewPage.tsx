@@ -29,7 +29,7 @@ export function StockOverviewPage() {
   const { data, loading, error, refetch } = useQuery<StockRow[]>('/api/inventory/stock?details=1');
   const [treeFilter, setTreeFilter] = useState('all');
 
-  const allRows = data ?? [];
+  const allRows = Array.isArray(data) ? data : [];
   const rows = allRows.filter(r => {
     if (treeFilter === 'in-stock') return r.qty_on_hand > 2;
     if (treeFilter === 'low')      return r.qty_on_hand > 0 && r.qty_on_hand <= 2;

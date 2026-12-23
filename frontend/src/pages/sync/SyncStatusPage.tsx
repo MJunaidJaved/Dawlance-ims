@@ -27,7 +27,7 @@ export function SyncStatusPage() {
   const { data: conflicts } = useQuery<SyncConflict[]>('/api/sync/conflicts');
 
   const syncStatus = status?.connection ?? 'offline';
-  const conflictList = conflicts ?? [];
+  const conflictList = Array.isArray(conflicts) ? conflicts : [];
 
   return (
     <FormLayout actions={[{ label: 'Force Sync', primary: true, onClick: () => {} }]}>

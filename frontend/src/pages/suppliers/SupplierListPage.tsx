@@ -14,7 +14,7 @@ export function SupplierListPage() {
   const api = useApi();
   const { addToast } = useToast();
   const { data, loading: fetching, refetch } = useQuery<Supplier[]>('/api/suppliers');
-  const suppliers = data ?? [];
+  const suppliers = Array.isArray(data) ? data : [];
   const [selected, setSelected] = useState<Supplier | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({ name: '', phone: '', email: '' });

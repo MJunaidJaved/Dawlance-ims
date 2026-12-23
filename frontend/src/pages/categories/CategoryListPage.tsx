@@ -60,7 +60,7 @@ export function CategoryListPage() {
         ) : (
           <DataTable
             columns={cols}
-            rows={data ?? []}
+            rows={Array.isArray(data) ? data : []}
             rowKey={r => r.id}
             loading={loading}
             selectedId={selected?.id}

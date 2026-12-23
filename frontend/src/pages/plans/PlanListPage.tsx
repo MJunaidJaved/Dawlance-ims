@@ -35,7 +35,7 @@ export function PlanListPage() {
   const { data, loading, refetch } = useQuery<Plan[]>('/api/installments');
 
   const rows = useMemo(() => {
-    let list = data ?? [];
+    let list = Array.isArray(data) ? data : [];
     if (treeFilter !== 'all') list = list.filter(p => p.status === treeFilter);
     return list;
   }, [data, treeFilter]);

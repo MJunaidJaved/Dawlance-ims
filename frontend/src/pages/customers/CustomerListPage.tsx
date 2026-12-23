@@ -57,7 +57,7 @@ export function CustomerListPage() {
   const { data, loading, error, refetch } = useQuery<Customer[]>(url);
 
   const rows = useMemo(() => {
-    let list = data ?? [];
+    let list = Array.isArray(data) ? data : [];
     const q = debouncedSearch.toLowerCase();
     if (q) {
       list = list.filter(c =>

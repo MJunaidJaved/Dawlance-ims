@@ -34,7 +34,7 @@ export function TransferListPage() {
   const { data, loading: fetching, refetch } = useQuery<Transfer[]>('/api/transfers');
 
   const rows = useMemo(() => {
-    let list = data ?? [];
+    let list = Array.isArray(data) ? data : [];
     if (treeFilter !== 'all') list = list.filter(t => t.status === treeFilter);
     return list;
   }, [data, treeFilter]);

@@ -41,7 +41,7 @@ export function PaymentListPage() {
   const { data, loading, refetch } = useQuery<Payment[]>('/api/payments');
 
   const rows = useMemo(() => {
-    let list = data ?? [];
+    let list = Array.isArray(data) ? data : [];
     if (treeFilter === 'pending-verify') list = list.filter(p => p.needs_verification && !p.verified);
     else if (treeFilter === 'verified') list = list.filter(p => p.verified);
     else if (treeFilter === 'cash') list = list.filter(p => p.method === 'cash');

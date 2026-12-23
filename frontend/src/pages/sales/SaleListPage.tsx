@@ -54,7 +54,7 @@ export function SaleListPage() {
   const { data, loading, refetch } = useQuery<Sale[]>(buildUrl(treeFilter));
 
   const rows = useMemo(() => {
-    let list = data ?? [];
+    let list = Array.isArray(data) ? data : [];
     const q = debouncedSearch.toLowerCase();
     if (q) {
       list = list.filter(s =>

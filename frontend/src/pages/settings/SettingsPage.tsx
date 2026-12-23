@@ -61,7 +61,7 @@ export function SettingsPage() {
       )}
 
       {tab === 'users' && (
-        <DataTable columns={userCols} rows={users ?? []} rowKey={r => r.id} loading={usersLoading} emptyMessage="No users configured" />
+        <DataTable columns={userCols} rows={Array.isArray(users) ? users : []} rowKey={r => r.id} loading={usersLoading} emptyMessage="No users configured" />
       )}
 
       {tab === 'roles' && (
@@ -71,7 +71,7 @@ export function SettingsPage() {
       )}
 
       {tab === 'devices' && (
-        <DataTable columns={deviceCols} rows={devices ?? []} rowKey={r => r.id} loading={devicesLoading} emptyMessage="No devices configured" />
+        <DataTable columns={deviceCols} rows={Array.isArray(devices) ? devices : []} rowKey={r => r.id} loading={devicesLoading} emptyMessage="No devices configured" />
       )}
     </PageLayout>
   );

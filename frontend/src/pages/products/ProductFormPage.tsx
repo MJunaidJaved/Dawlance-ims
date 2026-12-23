@@ -76,7 +76,7 @@ export function ProductFormPage() {
         <Input label="Name"            value={form.name}       onChange={e => set('name', e.target.value)}       error={errors['name']} />
         <Select label="Category"       value={form.category_id} onChange={e => set('category_id', e.target.value)}>
           <option value="">Select category...</option>
-          {(categories ?? []).map(cat => (
+          {(Array.isArray(categories) ? categories : []).map(cat => (
             <option key={cat.id} value={cat.id}>{cat.name}</option>
           ))}
         </Select>

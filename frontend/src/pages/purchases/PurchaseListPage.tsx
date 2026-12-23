@@ -24,7 +24,7 @@ export function PurchaseListPage() {
   const { data, loading, refetch } = useQuery<Purchase[]>('/api/purchases');
 
   const rows = useMemo(() => {
-    let list = data ?? [];
+    let list = Array.isArray(data) ? data : [];
     if (treeFilter === 'today') {
       const today = new Date().toISOString().slice(0, 10);
       list = list.filter(p => p.purchase_date === today);
