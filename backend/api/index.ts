@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createPublicKey, verify as cryptoVerify, type KeyObject } from 'node:crypto';
 
 console.log('[BOOT] api/index.ts loaded — v3');
 
@@ -23,15 +23,35 @@ try {
     throw new Error('DATABASE_URL is required for the web deployment');
   }
 
-  const supabaseJwtSecret = process.env.SUPABASE_JWT_SECRET;
-  if (!supabaseJwtSecret) {
-    throw new Error('SUPABASE_JWT_SECRET is required for the web deployment');
-  }
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseAnonKey = process.env.SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseAnonKey) {
     throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY are required for the web deployment');
   }
+
+  // Fetch JWKS from Supabase to get the public key for ES256 verification
+  console.log('[BOOT] fetching JWKS from', supabaseUrl);
+  const jwksRes = await fetch(`${supabaseUrl}/auth/v1/.well-known/jwks.json`);
+  if (!jwksRes.ok) {
+    throw new Error(`Failed to fetch JWKS: ${jwksRes.status} ${jwksRes.statusText}`);
+  }
+  const jwks = await jwksRes.json() as { keys: Array<{ kid: string; kty: string; crv?: string; x?: string; y?: string; alg?: string; use?: string }> };
+  console.log('[BOOT] JWKS loaded, keys:', jwks.keys.map(k => ({ kid: k.kid, alg: k.alg, kty: k.kty })));
+
+  // Build a kid → KeyObject map for fast lookup
+  const publicKeys = new Map<string, KeyObject>();
+  for (const jwk of jwks.keys) {
+    try {
+      const keyObj = createPublicKey({ key: jwk as JsonWebKey, format: 'jwk' });
+      publicKeys.set(jwk.kid, keyObj);
+    } catch (e) {
+      console.log('[BOOT] skipping JWK kid:', jwk.kid, (e as Error).message);
+    }
+  }
+  if (publicKeys.size === 0) {
+    throw new Error('No usable public keys found in Supabase JWKS');
+  }
+  console.log('[BOOT] loaded', publicKeys.size, 'public keys');
 
   const pg = await import('pg');
   const pool = new pg.default.Pool({
@@ -100,10 +120,9 @@ try {
     'closing.create', 'closing.reopen', 'import.run', 'report.read',
   ] as const;
 
-  // Supabase JWT auth middleware — verifies token with HMAC-SHA256
+  // Supabase JWT auth middleware — verifies token with ES256 (ECDSA P-256)
   function supabaseAuth(req: Request, res: Response, next: NextFunction) {
     const authHeader = req.headers.authorization;
-    console.log('[AUTH] path:', req.path, 'header present:', !!authHeader);
     const token = authHeader?.replace('Bearer ', '');
     if (!token) {
       res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token required', debug: 'no_auth_header' } });
@@ -117,31 +136,32 @@ try {
     }
 
     try {
-      const [header, payload, signature] = parts;
-      const secretBytes = Buffer.from(supabaseJwtSecret!, 'base64');
-      const expected = createHmac('sha256', secretBytes)
-        .update(`${header}.${payload}`)
-        .digest();
-      const actual = base64urlDecode(signature!);
+      const [headerB64, payloadB64, signatureB64] = parts;
 
-      let sigMatch = false;
-      if (expected.length === actual.length) {
-        sigMatch = timingSafeEqual(expected, actual);
-      }
-      console.log('[AUTH] sig match:', sigMatch, 'expected_len:', expected.length, 'actual_len:', actual.length);
+      // Decode header to get kid and alg
+      const jwtHeader = JSON.parse(base64urlDecode(headerB64!).toString()) as { alg: string; kid?: string };
+      console.log('[AUTH] alg:', jwtHeader.alg, 'kid:', jwtHeader.kid);
 
-      if (!sigMatch) {
-        res.status(401).json({
-          error: {
-            code: 'UNAUTHENTICATED',
-            message: 'Invalid token signature',
-            debug: `sig_mismatch, expected_len=${expected.length}, actual_len=${actual.length}, secret_len=${secretBytes.length}`,
-          },
-        });
+      // Look up the public key by kid
+      const key = jwtHeader.kid ? publicKeys.get(jwtHeader.kid) : publicKeys.values().next().value;
+      if (!key) {
+        res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Unknown signing key', debug: `kid=${jwtHeader.kid}, known=${[...publicKeys.keys()].join(',')}` } });
         return;
       }
 
-      const claims = JSON.parse(base64urlDecode(payload!).toString()) as {
+      // Verify the signature
+      const data = Buffer.from(`${headerB64}.${payloadB64}`);
+      const sig = base64urlDecode(signatureB64!);
+      const valid = cryptoVerify('sha256', data, key, sig);
+      console.log('[AUTH] signature valid:', valid);
+
+      if (!valid) {
+        res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid token signature', debug: 'sig_invalid' } });
+        return;
+      }
+
+      // Decode and check claims
+      const claims = JSON.parse(base64urlDecode(payloadB64!).toString()) as {
         sub?: string;
         email?: string;
         exp?: number;
@@ -150,18 +170,12 @@ try {
         aud?: string;
       };
 
-      console.log('[AUTH] claims:', JSON.stringify({ sub: claims.sub, exp: claims.exp, iss: claims.iss, aud: claims.aud }));
       const now = Math.floor(Date.now() / 1000);
       if (claims.exp && claims.exp < now) {
-        res.status(401).json({
-          error: {
-            code: 'UNAUTHENTICATED',
-            message: 'Token expired',
-            debug: `exp=${claims.exp}, now=${now}, diff=${now - claims.exp}s ago`,
-          },
-        });
+        res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token expired', debug: `exp=${claims.exp}, now=${now}` } });
         return;
       }
+
       req.actor = {
         userId: claims.sub ?? 'unknown',
         deviceId: 'web',
@@ -174,14 +188,7 @@ try {
       next();
     } catch (err) {
       console.log('[AUTH] EXCEPTION:', (err as Error).message);
-      res.status(401).json({
-        error: {
-          code: 'UNAUTHENTICATED',
-          message: 'Token verification failed',
-          debug: `exception: ${(err as Error).message}`,
-        },
-      });
-      return;
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token verification failed', debug: `exception: ${(err as Error).message}` } });
     }
   }
 
