@@ -5,21 +5,10 @@
   "builds": [
     {
       "src": "api/index.ts",
-      "use": "@vercel/node",
-      "config": {
-        "includeFiles": [
-          "src/db/migrations/**",
-          "src/db/migrations-pg/**",
-          "src/data/**/*.json",
-          "dist/**"
-        ]
-      }
+      "use": "@vercel/node"
     }
   ],
   "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "api/index.ts"
-    }
+    { "src": "/(.*)", "dest": "api/index.ts" }
   ]
 }
