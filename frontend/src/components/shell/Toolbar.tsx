@@ -42,6 +42,7 @@ export function Toolbar({ actions = [], search, onSearch, searchPlaceholder = 'S
             type="text"
             className={styles.searchInput}
             placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder ?? 'Search'}
             value={search ?? ''}
             onChange={e => onSearch(e.target.value)}
           />

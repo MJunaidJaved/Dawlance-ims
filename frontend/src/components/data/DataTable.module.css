@@ -132,7 +132,8 @@
   color: var(--color-black);
   cursor: pointer;
 }
-.pgBtn:hover:not(:disabled) { background: var(--color-gray-100); }
+.pgBtn:hover:not(:disabled),
+.pgBtn:focus-visible:not(:disabled) { background: var(--color-gray-100); }
 .pgBtn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Context menu */

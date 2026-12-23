@@ -40,4 +40,9 @@
   opacity: 0.8;
   cursor: pointer;
 }
-.close:hover { opacity: 1; }
+.close:hover,
+.close:focus-visible { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+}

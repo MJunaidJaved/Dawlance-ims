@@ -214,8 +214,8 @@
   font-size: 14px;
   font-weight: 600;
   color: #2D2D2D;
-  outline: none;
 }
+.qtyInput:focus-visible { outline: 1px solid #2D2D2D; outline-offset: -1px; }
 .qtyInput::-webkit-inner-spin-button,
 .qtyInput::-webkit-outer-spin-button { -webkit-appearance: none; }
 

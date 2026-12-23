@@ -139,12 +139,11 @@
   padding: 0 8px;
   font-size: 12px;
   color: #2D2D2D;
-  outline: none;
   background: #fff;
   width: 100%;
   box-sizing: border-box;
 }
-.fieldInput:focus { border-color: #2D2D2D; }
+.fieldInput:focus-visible { border-color: #2D2D2D; outline: 1px solid #2D2D2D; outline-offset: -1px; }
 
 .methodRadios {
   display: flex;

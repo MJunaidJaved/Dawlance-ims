@@ -45,7 +45,7 @@ export function useApi() {
         } else if (res.status === 423) {
           addToast('error', 'Device offline limit exceeded');
         } else if (res.status >= 500) {
-          addToast('error', 'Something went wrong, try again');
+          addToast('error', err?.message ?? 'Request failed — check your connection');
         }
         throw err ?? new Error('Request failed');
       }

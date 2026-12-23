@@ -274,8 +274,14 @@ try {
   // Stubs for routes not yet on Postgres
   app.get('/api/inventory/stock', (_r: Request, res: Response) => { res.json({ data: { items: [], total: 0, page: 1, limit: 50 } }); });
   app.get('/api/installments/templates', (_r: Request, res: Response) => { res.json({ data: [] }); });
-  app.get('/api/dashboard/:widget', (_r: Request, res: Response) => { res.json({ data: {} }); });
-  app.get('/api/customers', (_r: Request, res: Response) => { res.json({ data: { items: [], total: 0, page: 1, limit: 50 } }); });
+  app.get('/api/dashboard/summary', (_r: Request, res: Response) => {
+    res.json({ data: { today_sales_count: 0, today_sales_amount: 0, outstanding_credit: 0, active_installments: 0, low_stock_count: 0 } });
+  });
+  app.get('/api/dashboard/today-sales', (_r: Request, res: Response) => { res.json({ data: [] }); });
+  app.get('/api/dashboard/upcoming-dues', (_r: Request, res: Response) => { res.json({ data: [] }); });
+  app.get('/api/dashboard/low-stock', (_r: Request, res: Response) => { res.json({ data: [] }); });
+  app.get('/api/dashboard/:widget', (_r: Request, res: Response) => { res.json({ data: [] }); });
+  app.get('/api/customers', (_r: Request, res: Response) => { res.json({ data: [] }); });
   app.get('/api/sales', (_r: Request, res: Response) => { res.json({ data: { items: [], total: 0, page: 1, limit: 50 } }); });
   app.get('/api/settings', (_r: Request, res: Response) => { res.json({ data: [] }); });
   app.get('/api/payments', (_r: Request, res: Response) => { res.json({ data: { items: [], total: 0, page: 1, limit: 50 } }); });

@@ -35,6 +35,10 @@
   transition: width 0.15s ease, min-width 0.15s ease;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .detailPanel { transition: none; }
+}
+
 .detailPanel.hidden {
   width: 0;
   min-width: 0;

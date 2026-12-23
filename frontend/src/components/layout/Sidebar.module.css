@@ -75,7 +75,8 @@
   cursor: pointer;
 }
 
-.link:hover {
+.link:hover,
+.link:focus-visible {
   background-color: var(--color-gray-800);
   color: var(--color-white);
 }
