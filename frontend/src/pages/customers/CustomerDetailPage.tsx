@@ -8,6 +8,7 @@ import { Button } from '@/components/base/Button.js';
 import { formatPhone, formatCNIC, formatDate, formatMoney } from '@/utils/format.js';
 import { useQuery } from '@/hooks/useQuery.js';
 import { SALE_TYPE_LABELS } from '@/config/index.js';
+import detailStyles from './CustomerDetailPage.module.css';
 
 interface Customer {
   id: string;
@@ -144,17 +145,14 @@ export function CustomerDetailPage() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--color-gray-50)' }}>
+    <div className={detailStyles.page}>
       {/* Top Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'var(--color-white)', borderBottom: '1px solid var(--color-gray-200)', flexShrink: 0 }}>
-        <button
-          onClick={() => navigate('/customers')}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 18, lineHeight: 1, color: 'var(--color-gray-700)', padding: '0 4px' }}
-        >←</button>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.2 }}>{customer.full_name}</div>
-          <div style={{ fontSize: 12, color: 'var(--color-gray-500)', marginTop: 1 }}>
-            {customer.customer_code} · {formatPhone(customer.phone)}
+      <div className={detailStyles.topBar}>
+        <button onClick={() => navigate('/customers')} className={detailStyles.backBtn}>&#x2190;</button>
+        <div className={detailStyles.customerInfo}>
+          <div className={detailStyles.customerInfoName}>{customer.full_name}</div>
+          <div className={detailStyles.customerInfoMeta}>
+            {customer.customer_code} &middot; {formatPhone(customer.phone)}
           </div>
         </div>
         <Button size="toolbar" variant="secondary" onClick={() => navigate(`/customers/${id}/edit`)}>Edit</Button>
@@ -162,7 +160,7 @@ export function CustomerDetailPage() {
       </div>
 
       {/* KPI Row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, padding: '10px 12px', flexShrink: 0 }}>
+      <div className={detailStyles.kpiRow}>
         <StatCard label="Total Purchases" value={<span style={{ fontSize: 20, fontWeight: 700 }}>{customer.total_purchases}</span>} loading={loading} />
         <StatCard label="Purchase Amount" value={<MoneyDisplay amount={totalPurchaseAmount} size="kpi" />} loading={salesLoading} />
         <StatCard label="Total Paid" value={<MoneyDisplay amount={totalPaid} size="kpi" color="paid" />} accent="success" loading={paymentsLoading} />
@@ -171,33 +169,25 @@ export function CustomerDetailPage() {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', borderBottom: '1px solid var(--color-gray-200)', background: 'var(--color-white)', flexShrink: 0, padding: '0 12px' }}>
+      <div className={detailStyles.tabs}>
         {TABS.map(t => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            style={{
-              padding: '7px 16px', fontSize: 13,
-              fontWeight: tab === t.key ? 700 : 400,
-              background: 'none',
-              color: tab === t.key ? 'var(--color-black)' : 'var(--color-gray-600)',
-              border: 'none',
-              borderBottom: tab === t.key ? '2px solid var(--color-black)' : '2px solid transparent',
-              marginBottom: -1, cursor: 'pointer',
-            }}
+            className={`${detailStyles.tab} ${tab === t.key ? detailStyles.tabActive : ''}`}
           >{t.label}</button>
         ))}
       </div>
 
       {/* Tab Content */}
-      <div style={{ flex: 1, overflow: 'auto', background: 'var(--color-white)' }}>
+      <div className={detailStyles.tabContent}>
 
         {tab === 'overview' && (
           <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Payment overview */}
-            <div style={{ background: 'var(--color-gray-50)', border: '1px solid var(--color-gray-200)', padding: 16 }}>
+            <div className={detailStyles.paymentSummary}>
               <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, textTransform: 'uppercase', color: 'var(--color-gray-600)', letterSpacing: '0.03em' }}>Payment Summary</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+              <div className={detailStyles.paymentSummaryGrid}>
                 <div>
                   <div style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>Total Payable</div>
                   <div style={{ fontSize: 16, fontWeight: 700 }}>{formatMoney(totalPurchaseAmount)}</div>
@@ -328,7 +318,7 @@ export function CustomerDetailPage() {
 
         {tab === 'profile' && customer && (
           <div style={{ padding: 20, maxWidth: 500 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', rowGap: 12, fontSize: 14 }}>
+            <div className={detailStyles.profileGrid}>
               <span style={{ color: 'var(--color-gray-600)', fontWeight: 500 }}>Customer Code</span>
               <span style={{ fontFamily: 'monospace' }}>{customer.customer_code}</span>
               <span style={{ color: 'var(--color-gray-600)', fontWeight: 500 }}>Full Name</span>

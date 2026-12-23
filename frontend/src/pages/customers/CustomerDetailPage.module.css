@@ -1,0 +1,134 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--color-gray-50);
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--color-white);
+  border-bottom: 1px solid var(--color-gray-200);
+  flex-shrink: 0;
+}
+
+.backBtn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-gray-700);
+  padding: 0 4px;
+  min-width: 36px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.customerInfo { flex: 1; min-width: 0; }
+
+.customerInfoName {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.customerInfoMeta {
+  font-size: 12px;
+  color: var(--color-gray-500);
+  margin-top: 1px;
+}
+
+.kpiRow {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  padding: 10px 12px;
+  flex-shrink: 0;
+}
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--color-gray-200);
+  background: var(--color-white);
+  flex-shrink: 0;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tabs::-webkit-scrollbar { display: none; }
+
+.tab {
+  padding: 7px 16px;
+  font-size: 13px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--color-gray-600);
+  font-weight: 400;
+}
+
+.tabActive {
+  font-weight: 700;
+  color: var(--color-black);
+  border-bottom-color: var(--color-black);
+}
+
+.tabContent {
+  flex: 1;
+  overflow: auto;
+  background: var(--color-white);
+}
+
+.paymentSummary {
+  background: var(--color-gray-50);
+  border: 1px solid var(--color-gray-200);
+  padding: 16px;
+  border-radius: var(--radius-md);
+}
+
+.paymentSummaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.profileGrid {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  row-gap: 12px;
+  font-size: 14px;
+}
+
+@media (max-width: 768px) {
+  .topBar { padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+  .customerInfoName { font-size: 18px; }
+
+  .kpiRow {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .tab { padding: 10px 14px; font-size: 14px; min-height: 44px; }
+
+  .paymentSummaryGrid { grid-template-columns: 1fr; gap: 12px; }
+
+  .profileGrid {
+    grid-template-columns: 1fr;
+    row-gap: 8px;
+  }
+}

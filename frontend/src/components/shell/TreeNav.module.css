@@ -77,3 +77,60 @@
   border-left-color: var(--color-primary);
   font-weight: 500;
 }
+
+/* ── Mobile: convert tree nav to horizontal scrollable chips ── */
+@media (max-width: 768px) {
+  .treenav {
+    width: 100%;
+    min-width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: none;
+    border-bottom: 1px solid var(--color-gray-200);
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 6px 8px;
+    gap: 6px;
+    height: auto;
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .treenav::-webkit-scrollbar { display: none; }
+  .treenav.collapsed { display: none; }
+
+  .group {
+    border-bottom: none;
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .groupHeader { display: none; }
+
+  .item {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px;
+    min-height: 36px;
+    border-radius: 18px;
+    border: 1px solid var(--color-gray-300);
+    border-left: 1px solid var(--color-gray-300);
+    font-size: 13px;
+    white-space: nowrap;
+    background: var(--color-white);
+    line-height: 1;
+    width: auto;
+  }
+
+  .item:hover { background: var(--color-gray-50); }
+
+  .item.selected {
+    background: var(--color-primary);
+    color: #fff;
+    border-color: var(--color-primary);
+    border-left-color: var(--color-primary);
+    font-weight: 600;
+  }
+}

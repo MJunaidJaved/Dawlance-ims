@@ -100,11 +100,211 @@
   margin: 2px 0;
 }
 
+/* ── Mobile header (hamburger) ── */
+.mobileHeader {
+  display: none;
+  height: 52px;
+  background: var(--color-gray-900);
+  align-items: center;
+  padding: 0 12px;
+  gap: 12px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 100;
+}
+
+.hamburger {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 8px;
+  border-radius: 6px;
+}
+
+.hamburger:active { background: rgba(255,255,255,0.1); }
+
+.hamburgerBar {
+  display: block;
+  width: 20px;
+  height: 2px;
+  background: #fff;
+  border-radius: 1px;
+  transition: transform 0.2s, opacity 0.2s;
+}
+
+.hamburgerBar.hamburgerOpen:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.hamburgerBar.hamburgerOpen:nth-child(2) { opacity: 0; }
+.hamburgerBar.hamburgerOpen:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+
+.mobileTitle {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobileRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── Drawer ── */
+.drawerBackdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  z-index: 998;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.drawer {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 280px;
+  max-width: 85vw;
+  background: #fff;
+  z-index: 999;
+  flex-direction: column;
+  transform: translateX(-100%);
+  transition: transform 0.25s ease;
+  box-shadow: 4px 0 20px rgba(0,0,0,0.15);
+}
+
+.drawer.drawerOpen { transform: translateX(0); }
+
+.drawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  border-bottom: 1px solid var(--color-gray-200);
+}
+
+.drawerBrand {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--color-brand-700, var(--color-primary));
+}
+
+.drawerClose {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  background: none;
+  border: none;
+  color: var(--color-gray-500);
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.drawerClose:active { background: var(--color-gray-100); }
+
+.drawerNav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+.drawerGroup {
+  border-bottom: 1px solid var(--color-gray-100);
+}
+
+.drawerGroupBtn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--color-gray-800);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.drawerGroupBtn:active { background: var(--color-gray-50); }
+
+.drawerIcon {
+  width: 24px;
+  text-align: center;
+  font-size: 16px;
+  color: var(--color-gray-500);
+}
+
+.drawerGroupLabel { flex: 1; }
+
+.drawerChevron {
+  font-size: 18px;
+  color: var(--color-gray-400);
+  transition: transform 0.2s;
+}
+
+.drawerChevron.drawerChevronOpen { transform: rotate(90deg); }
+
+.drawerChildren {
+  padding: 0 0 8px 52px;
+}
+
+.drawerChild {
+  display: block;
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 14px;
+  color: var(--color-gray-600);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 6px;
+}
+
+.drawerChild:active { background: var(--color-gray-100); }
+
+.drawerChildActive {
+  color: var(--color-brand-700, var(--color-primary));
+  font-weight: 600;
+  background: var(--color-brand-50, var(--color-primary-light));
+}
+
+.drawerFooter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-gray-200);
+  font-size: 12px;
+}
+
+.drawerFooterText {
+  color: var(--color-gray-500);
+  font-size: 12px;
+}
+
 @media (max-width: 768px) {
-  .menubar { height: var(--menubar-height); overflow-x: auto; scrollbar-width: none; }
-  .menubar::-webkit-scrollbar { display: none; }
-  .item { padding: 0 14px; font-size: 13px; min-height: 44px; }
-  .right { font-size: 12px; gap: 8px; }
-  .clock { font-size: 12px; }
-  .dropItem { padding: 10px 16px; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+  .menubar { display: none; }
+  .mobileHeader { display: flex; }
+  .drawerBackdrop { display: block; }
+  .drawer { display: flex; }
+  .dropdown { display: none; }
 }

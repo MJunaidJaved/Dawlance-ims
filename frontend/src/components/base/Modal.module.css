@@ -1,11 +1,13 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.3);
+  background: rgba(0,0,0,0.4);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 500;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
 }
 
 .modal {
@@ -74,4 +76,38 @@
   border-top: 1px solid var(--color-gray-200);
   background: var(--color-gray-50);
   flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .overlay { align-items: flex-end; }
+
+  .modal {
+    max-width: 100%;
+    max-height: 90vh;
+    border-radius: 12px 12px 0 0;
+    border: none;
+  }
+
+  .sm, .lg, .xl { max-width: 100%; }
+
+  .header {
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .title { font-size: 15px; }
+
+  .close {
+    width: 32px;
+    height: 32px;
+    font-size: 18px;
+  }
+
+  .body { padding: 16px; }
+
+  .footer {
+    padding: 12px 16px;
+    gap: 8px;
+  }
 }

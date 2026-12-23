@@ -31,3 +31,9 @@
 
 .error .select { border-color: var(--color-error); }
 .errorMsg { font-size: 10px; color: var(--color-error); }
+
+@media (max-width: 768px) {
+  .label { font-size: 13px; }
+  .select { height: 40px; font-size: 16px; padding: 0 28px 0 12px; border-radius: 8px; }
+  .errorMsg { font-size: 12px; }
+}

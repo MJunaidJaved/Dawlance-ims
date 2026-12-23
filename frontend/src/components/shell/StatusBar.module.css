@@ -35,3 +35,7 @@
 }
 
 .dot.offline { background: var(--color-warning); }
+
+@media (max-width: 768px) {
+  .statusbar { display: none; }
+}

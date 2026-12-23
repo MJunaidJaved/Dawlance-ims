@@ -2,5 +2,14 @@
   margin-left: var(--sidebar-width);
   margin-top: var(--header-height);
   min-height: calc(100vh - var(--header-height));
-  padding: 1.5rem;
+  min-height: calc(100dvh - var(--header-height));
+  padding: 1.25rem;
+  background: var(--bg-content);
+}
+
+@media (max-width: 768px) {
+  .main {
+    margin-left: 0;
+    padding: 0;
+  }
 }

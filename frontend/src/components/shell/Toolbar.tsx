@@ -7,6 +7,7 @@ export interface ToolbarAction {
   primary?: boolean;
   accent?: boolean;
   disabled?: boolean;
+  mobileHidden?: boolean;
   onClick: () => void;
 }
 
@@ -24,7 +25,7 @@ export function Toolbar({ actions = [], search, onSearch, searchPlaceholder = 'S
       {actions.map((a, i) => (
         <button
           key={i}
-          className={`${styles.btn} ${a.accent ? styles.btnAccent : a.primary ? styles.btnPrimary : ''}`}
+          className={`${styles.btn} ${a.accent ? styles.btnAccent : a.primary ? styles.btnPrimary : ''} ${a.mobileHidden ? styles.mobileHidden : ''}`}
           disabled={a.disabled}
           onClick={a.onClick}
           title={a.label}

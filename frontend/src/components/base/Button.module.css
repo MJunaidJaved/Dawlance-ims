@@ -60,3 +60,9 @@
 .ghost:hover:not(:disabled) {
   background: var(--color-gray-100);
 }
+
+@media (max-width: 768px) {
+  .btn { height: 40px; padding: 0 14px; font-size: 14px; border-radius: 8px; }
+  .toolbar { height: 36px; padding: 0 12px; }
+  .dialog { height: 44px; padding: 0 18px; font-size: 15px; }
+}

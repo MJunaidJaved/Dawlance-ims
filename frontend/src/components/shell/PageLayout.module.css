@@ -146,3 +146,34 @@
   overflow-y: auto;
   background: var(--color-gray-50);
 }
+
+/* ── Mobile responsive ── */
+@media (max-width: 768px) {
+  .panels { flex-direction: column; overflow: auto; }
+
+  .detailPanel {
+    width: 100%;
+    min-width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--color-gray-200);
+    max-height: 50vh;
+  }
+
+  .detailPanel.hidden { display: none; }
+
+  .detailHeader { padding: 10px 12px; }
+  .detailTitle { font-size: 15px; }
+  .detailClose { width: 32px; height: 32px; font-size: 18px; }
+
+  .detailTabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .detailTabs::-webkit-scrollbar { display: none; }
+  .detailTab { padding: 8px 12px; font-size: 13px; min-height: 40px; }
+
+  .detailBody { padding: 12px; }
+
+  .detailKV { grid-template-columns: 100px 1fr; }
+  .detailLabel { font-size: 12px; padding: 4px 8px 4px 0; }
+  .detailValue { font-size: 13px; padding: 4px 0; }
+
+  .formBody { padding: 12px; }
+}

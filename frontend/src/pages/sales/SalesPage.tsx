@@ -186,7 +186,6 @@ const ProductCard = memo(function ProductCard({
           : <div className={styles.stockIn}><span className={styles.dotGreen} />In Stock ({product.qty_on_hand})</div>
         }
       </div>
-      {!disabled && <div className={styles.addBadge}>+</div>}
     </div>
   );
 }, (prev, next) =>
@@ -224,7 +223,8 @@ function VirtualProductGrid({
     if (!parentRef.current) return;
     const observer = new ResizeObserver(entries => {
       const w = entries[0]?.contentRect.width ?? 0;
-      setColumns(Math.max(2, Math.min(Math.floor(w / 163), 8)));
+      const isMobile = window.innerWidth <= 768;
+      setColumns(isMobile ? 2 : Math.max(2, Math.min(Math.floor(w / 163), 8)));
     });
     observer.observe(parentRef.current);
     return () => observer.disconnect();
@@ -679,18 +679,20 @@ export function SalesPage() {
         onSearch={setSearch}
         searchPlaceholder="Search products... (Ctrl+F)"
         actions={[
-          { label: '+ New Sale', accent: true, onClick: resetInvoice },
+          { label: '+ New Sale', accent: true, onClick: resetInvoice, mobileHidden: true },
           {
             label: heldInvoices.length > 0 ? `Hold (${heldInvoices.length})` : 'Hold',
             onClick: holdInvoice,
             disabled: items.length === 0,
+            mobileHidden: true,
           },
           {
             label: 'Recall',
             onClick: () => setShowHoldMenu(v => !v),
             disabled: heldInvoices.length === 0,
+            mobileHidden: true,
           },
-          { label: 'Returns', onClick: () => navigate('/sales/returns') },
+          { label: 'Returns', onClick: () => navigate('/sales/returns'), mobileHidden: true },
           { label: 'History', onClick: () => navigate('/sales/history') },
         ]}
       />

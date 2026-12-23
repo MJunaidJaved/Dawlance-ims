@@ -31,3 +31,9 @@
 .accent { color: var(--color-primary); }
 .warning { color: var(--color-warning); }
 .success { color: var(--color-success); }
+
+@media (max-width: 768px) {
+  .card { min-width: 0; padding: 10px 12px; border-radius: 8px; }
+  .label { font-size: 11px; }
+  .value { font-size: 18px; }
+}

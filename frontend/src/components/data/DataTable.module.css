@@ -164,10 +164,15 @@
 .contextItemDanger:hover { background: var(--color-error-bg); color: var(--color-error); }
 
 @media (max-width: 768px) {
-  .th { height: 36px; font-size: 12px; }
-  .tr { height: 44px; }
-  .td { height: 44px; font-size: 13px; }
-  .footer { height: 40px; font-size: 12px; }
-  .pgBtn { height: 36px; padding: 0 12px; font-size: 13px; }
-  .contextItem { padding: 10px 14px; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
+  .wrapper { font-size: 13px; }
+  .tableScroll { -webkit-overflow-scrolling: touch; }
+  .table { table-layout: auto; min-width: 500px; }
+  .th { height: 36px; font-size: 12px; padding: 0 10px; }
+  .tr { height: 48px; }
+  .td { height: 48px; font-size: 13px; padding: 0 10px; }
+  .footer { height: 44px; font-size: 13px; padding: 0 12px; }
+  .pgBtn { height: 36px; padding: 0 12px; font-size: 13px; border-radius: 6px; }
+  .resizeHandle { display: none; }
+  .contextMenu { min-width: 180px; border-radius: 8px; }
+  .contextItem { padding: 12px 16px; font-size: 14px; min-height: 44px; display: flex; align-items: center; }
 }
