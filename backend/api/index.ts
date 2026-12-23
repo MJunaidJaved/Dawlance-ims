@@ -39,7 +39,7 @@ function rawSigToDer(raw: Buffer): Buffer {
   return seq;
 }
 
-console.log('[BOOT] api/index.ts loaded — v3');
+console.log('[BOOT] api/index.ts loaded — v5-stubs');
 
 let app: express.Express;
 let bootError: Error | null = null;
@@ -257,7 +257,7 @@ try {
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ data: { status: 'ok', driver: 'postgres', now: clock.nowIso() } });
+    res.json({ data: { status: 'ok', driver: 'postgres', version: 'v5-stubs', now: clock.nowIso() } });
   });
 
   // Login — proxies to Supabase Auth so frontend never sees Supabase keys
@@ -330,6 +330,14 @@ try {
   });
   app.get('/api/settings', (_req: Request, res: Response) => {
     res.json({ data: [] });
+  });
+  app.get('/api/payments', (_req: Request, res: Response) => {
+    res.json({ data: { items: [], total: 0, page: 1, limit: 50 } });
+  });
+  // Catch-all for any other /api route — return empty rather than 404
+  app.all('/api/*', (req: Request, res: Response) => {
+    console.log('[STUB] unhandled route:', req.method, req.path);
+    res.json({ data: req.method === 'GET' ? [] : {} });
   });
 
   app.use(buildErrorHandler(logger));
