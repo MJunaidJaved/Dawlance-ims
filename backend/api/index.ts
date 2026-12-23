@@ -102,26 +102,34 @@ try {
 
   // Supabase JWT auth middleware — verifies token with HMAC-SHA256
   function supabaseAuth(req: Request, res: Response, next: NextFunction) {
-    const token = req.headers.authorization?.replace('Bearer ', '');
+    const authHeader = req.headers.authorization;
+    console.log('[AUTH] header present:', !!authHeader, 'starts with Bearer:', authHeader?.startsWith('Bearer '));
+    const token = authHeader?.replace('Bearer ', '');
     if (!token) {
+      console.log('[AUTH] FAIL: no token');
       res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token required' } });
       return;
     }
 
     const parts = token.split('.');
     if (parts.length !== 3) {
+      console.log('[AUTH] FAIL: token has', parts.length, 'parts');
       res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid token' } });
       return;
     }
 
     const [header, payload, signature] = parts;
     const secretBytes = Buffer.from(supabaseJwtSecret!, 'base64');
+    console.log('[AUTH] secret bytes length:', secretBytes.length);
     const expected = createHmac('sha256', secretBytes)
       .update(`${header}.${payload}`)
       .digest();
     const actual = base64urlDecode(signature!);
+    const sigMatch = expected.length === actual.length && timingSafeEqual(expected, actual);
+    console.log('[AUTH] sig expected len:', expected.length, 'actual len:', actual.length, 'match:', sigMatch);
 
-    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+    if (!sigMatch) {
+      console.log('[AUTH] FAIL: signature mismatch');
       res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid token signature' } });
       return;
     }
@@ -133,7 +141,9 @@ try {
       role?: string;
     };
 
+    console.log('[AUTH] claims sub:', claims.sub, 'exp:', claims.exp, 'now:', Math.floor(Date.now() / 1000));
     if (claims.exp && claims.exp * 1000 < Date.now()) {
+      console.log('[AUTH] FAIL: expired');
       res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token expired' } });
       return;
     }
