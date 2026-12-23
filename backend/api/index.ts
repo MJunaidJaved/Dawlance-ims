@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 
-console.log('[BOOT] api/index.ts loaded');
+console.log('[BOOT] api/index.ts loaded — v2');
 
 let app: express.Express;
 let bootError: Error | null = null;
