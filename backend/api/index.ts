@@ -2,6 +2,43 @@ import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { createPublicKey, verify as cryptoVerify, type KeyObject } from 'node:crypto';
 
+// JWT ES256 signatures are raw r||s (64 bytes for P-256).
+// Node's crypto.verify expects DER-encoded ASN.1 format.
+function rawSigToDer(raw: Buffer): Buffer {
+  if (raw.length !== 64) return raw;
+  const r = raw.subarray(0, 32);
+  const s = raw.subarray(32, 64);
+
+  function encodeInt(buf: Buffer): Buffer {
+    // Strip leading zeros but keep one if high bit set
+    let i = 0;
+    while (i < buf.length - 1 && buf[i] === 0) i++;
+    const trimmed = buf.subarray(i);
+    // Prepend 0x00 if high bit is set (positive integer)
+    const needsPad = trimmed[0]! & 0x80;
+    const len = trimmed.length + (needsPad ? 1 : 0);
+    const out = Buffer.alloc(2 + len);
+    out[0] = 0x02; // INTEGER tag
+    out[1] = len;
+    if (needsPad) {
+      out[2] = 0x00;
+      trimmed.copy(out, 3);
+    } else {
+      trimmed.copy(out, 2);
+    }
+    return out;
+  }
+
+  const rDer = encodeInt(r);
+  const sDer = encodeInt(s);
+  const seq = Buffer.alloc(2 + rDer.length + sDer.length);
+  seq[0] = 0x30; // SEQUENCE tag
+  seq[1] = rDer.length + sDer.length;
+  rDer.copy(seq, 2);
+  sDer.copy(seq, 2 + rDer.length);
+  return seq;
+}
+
 console.log('[BOOT] api/index.ts loaded — v3');
 
 let app: express.Express;
@@ -149,10 +186,12 @@ try {
         return;
       }
 
-      // Verify the signature
+      // Verify the signature — convert JWT raw r||s to DER for Node's crypto
       const data = Buffer.from(`${headerB64}.${payloadB64}`);
-      const sig = base64urlDecode(signatureB64!);
-      const valid = cryptoVerify('sha256', data, key, sig);
+      const rawSig = base64urlDecode(signatureB64!);
+      const derSig = rawSigToDer(rawSig);
+      console.log('[AUTH] raw sig len:', rawSig.length, 'der sig len:', derSig.length);
+      const valid = cryptoVerify('sha256', data, key, derSig);
       console.log('[AUTH] signature valid:', valid);
 
       if (!valid) {
