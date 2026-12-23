@@ -151,7 +151,9 @@ try {
 
   app = express();
 
-  const allowedOrigins = process.env.CORS_ORIGINS?.split(',') ?? [];
+  const allowedOrigins = (process.env.CORS_ORIGINS?.split(',') ?? []).concat([
+    'https://dawlance-ims-fin8.vercel.app',
+  ]);
   app.use((req, res, next) => {
     const origin = req.headers.origin ?? '';
     const allowed =
