@@ -115,7 +115,8 @@ try {
     }
 
     const [header, payload, signature] = parts;
-    const expected = createHmac('sha256', supabaseJwtSecret!)
+    const secretBytes = Buffer.from(supabaseJwtSecret!, 'base64');
+    const expected = createHmac('sha256', secretBytes)
       .update(`${header}.${payload}`)
       .digest();
     const actual = base64urlDecode(signature!);
