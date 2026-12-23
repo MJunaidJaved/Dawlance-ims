@@ -41,8 +41,6 @@ const pool = new pg.Pool({
   connectionTimeoutMillis: 10_000,
 });
 
-await migratePg(pool);
-
 const driver = new PostgresDriver(pool);
 const clock = new SystemClock();
 const ids = new UuidV7Generator();
@@ -107,4 +105,14 @@ app.use('/api/products', productRoutes(productCtrl, guard));
 
 app.use(buildErrorHandler(logger));
 
-export default app;
+// Run migrations once on cold start, then export the app.
+// Wrapped in a promise (no top-level await) for @vercel/node compatibility.
+let migrated = false;
+const ready = migratePg(pool).then(() => { migrated = true; }).catch((err) => {
+  logger.error('pg_migration_failed', { message: (err as Error).message });
+});
+
+export default async function handler(req: Request, res: Response) {
+  if (!migrated) await ready;
+  app(req, res);
+}
