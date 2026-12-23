@@ -130,12 +130,12 @@ export function DashboardPage() {
           <div className={styles.panel}>
             <div className={styles.panelHeader}>
               <span className={styles.panelTitle}>Today's Sales</span>
-              <span style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{(todaySales ?? []).length} records</span>
+              <span style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{(Array.isArray(todaySales) ? todaySales : []).length} records</span>
             </div>
             <div className={styles.panelBody}>
               <DataTable
                 columns={saleCols}
-                rows={todaySales ?? []}
+                rows={Array.isArray(todaySales) ? todaySales : []}
                 rowKey={r => r.id}
                 loading={salesLoading}
                 pageSize={20}
@@ -148,12 +148,12 @@ export function DashboardPage() {
           <div className={styles.panel}>
             <div className={styles.panelHeader}>
               <span className={styles.panelTitle}>Upcoming Dues</span>
-              <span style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{(dues ?? []).length} records</span>
+              <span style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{(Array.isArray(dues) ? dues : []).length} records</span>
             </div>
             <div className={styles.panelBody}>
               <DataTable
                 columns={dueCols}
-                rows={dues ?? []}
+                rows={Array.isArray(dues) ? dues : []}
                 rowKey={r => r.schedule_id}
                 loading={duesLoading}
                 pageSize={20}
@@ -166,12 +166,12 @@ export function DashboardPage() {
           <div className={styles.panel}>
             <div className={styles.panelHeader}>
               <span className={styles.panelTitle}>Low Stock Alerts</span>
-              <span style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{(lowStock ?? []).length} items</span>
+              <span style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{(Array.isArray(lowStock) ? lowStock : []).length} items</span>
             </div>
             <div className={styles.panelBody}>
               <DataTable
                 columns={stockCols}
-                rows={lowStock ?? []}
+                rows={Array.isArray(lowStock) ? lowStock : []}
                 rowKey={r => r.product_id}
                 loading={lowStockLoading}
                 pageSize={20}

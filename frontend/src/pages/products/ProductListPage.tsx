@@ -63,14 +63,14 @@ export function ProductListPage() {
 
   const childrenOf = useMemo(() => {
     const m = new Map<string, string[]>();
-    for (const c of categories ?? []) {
+    for (const c of Array.isArray(categories) ? categories : []) {
       if (c.parent_id) m.set(c.parent_id, [...(m.get(c.parent_id) ?? []), c.id]);
     }
     return m;
   }, [categories]);
 
   const treeGroups: TreeGroup[] = useMemo(() => {
-    const all = categories ?? [];
+    const all = Array.isArray(categories) ? categories : [];
     const items: { key: string; label: string }[] = [];
     for (const p of all.filter(c => !c.parent_id)) {
       items.push({ key: `cat-${p.id}`, label: p.name });
@@ -84,7 +84,7 @@ export function ProductListPage() {
     ];
   }, [categories]);
 
-  const rows = (data ?? []).filter(p => {
+  const rows = (Array.isArray(data) ? data : []).filter(p => {
     const q = debouncedSearch.toLowerCase();
     const matchSearch = !q || p.name.toLowerCase().includes(q) || p.model_code.toLowerCase().includes(q);
     let matchTree = true;

@@ -574,10 +574,10 @@ export function SalesPage() {
   const { settings } = useContext(AppContext);
 
   const { data: apiCategories } = useQuery<Category[]>('/api/categories');
-  const categories = (apiCategories ?? []).filter(c => !c.parent_id);
+  const categories = (Array.isArray(apiCategories) ? apiCategories : []).filter(c => !c.parent_id);
 
   const { data: apiPlans } = useQuery<PlanTemplate[]>('/api/installments/templates');
-  const plans = apiPlans ?? [];
+  const plans = Array.isArray(apiPlans) ? apiPlans : [];
 
   const [catFilter, setCatFilter] = useState('all');
   const [search, setSearch] = useState('');

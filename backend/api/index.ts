@@ -268,7 +268,18 @@ try {
 
   // Auth-protected routes
   app.use('/api', supabaseAuth);
-  app.use('/api/categories', categoryRoutes(categoryCtrl, guard));
+
+  // Debug wrapper: log what the category endpoint actually returns
+  app.use('/api/categories', (req: Request, res: Response, next: NextFunction) => {
+    const origJson = res.json.bind(res);
+    res.json = function (body: unknown) {
+      const d = (body as Record<string, unknown>)?.data;
+      console.log('[DEBUG /api/categories]', req.method, 'isArray:', Array.isArray(d), 'type:', typeof d, 'length:', Array.isArray(d) ? d.length : 'N/A');
+      return origJson(body);
+    } as typeof res.json;
+    next();
+  }, categoryRoutes(categoryCtrl, guard));
+
   app.use('/api/products', productRoutes(productCtrl, guard));
 
   // Stubs for routes not yet on Postgres
