@@ -103,61 +103,86 @@ try {
   // Supabase JWT auth middleware — verifies token with HMAC-SHA256
   function supabaseAuth(req: Request, res: Response, next: NextFunction) {
     const authHeader = req.headers.authorization;
-    console.log('[AUTH] header present:', !!authHeader, 'starts with Bearer:', authHeader?.startsWith('Bearer '));
+    console.log('[AUTH] path:', req.path, 'header present:', !!authHeader);
     const token = authHeader?.replace('Bearer ', '');
     if (!token) {
-      console.log('[AUTH] FAIL: no token');
-      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token required' } });
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token required', debug: 'no_auth_header' } });
       return;
     }
 
     const parts = token.split('.');
     if (parts.length !== 3) {
-      console.log('[AUTH] FAIL: token has', parts.length, 'parts');
-      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid token' } });
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid token', debug: `parts=${parts.length}` } });
       return;
     }
 
-    const [header, payload, signature] = parts;
-    const secretBytes = Buffer.from(supabaseJwtSecret!, 'base64');
-    console.log('[AUTH] secret bytes length:', secretBytes.length);
-    const expected = createHmac('sha256', secretBytes)
-      .update(`${header}.${payload}`)
-      .digest();
-    const actual = base64urlDecode(signature!);
-    const sigMatch = expected.length === actual.length && timingSafeEqual(expected, actual);
-    console.log('[AUTH] sig expected len:', expected.length, 'actual len:', actual.length, 'match:', sigMatch);
+    try {
+      const [header, payload, signature] = parts;
+      const secretBytes = Buffer.from(supabaseJwtSecret!, 'base64');
+      const expected = createHmac('sha256', secretBytes)
+        .update(`${header}.${payload}`)
+        .digest();
+      const actual = base64urlDecode(signature!);
 
-    if (!sigMatch) {
-      console.log('[AUTH] FAIL: signature mismatch');
-      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Invalid token signature' } });
+      let sigMatch = false;
+      if (expected.length === actual.length) {
+        sigMatch = timingSafeEqual(expected, actual);
+      }
+      console.log('[AUTH] sig match:', sigMatch, 'expected_len:', expected.length, 'actual_len:', actual.length);
+
+      if (!sigMatch) {
+        res.status(401).json({
+          error: {
+            code: 'UNAUTHENTICATED',
+            message: 'Invalid token signature',
+            debug: `sig_mismatch, expected_len=${expected.length}, actual_len=${actual.length}, secret_len=${secretBytes.length}`,
+          },
+        });
+        return;
+      }
+
+      const claims = JSON.parse(base64urlDecode(payload!).toString()) as {
+        sub?: string;
+        email?: string;
+        exp?: number;
+        role?: string;
+        iss?: string;
+        aud?: string;
+      };
+
+      console.log('[AUTH] claims:', JSON.stringify({ sub: claims.sub, exp: claims.exp, iss: claims.iss, aud: claims.aud }));
+      const now = Math.floor(Date.now() / 1000);
+      if (claims.exp && claims.exp < now) {
+        res.status(401).json({
+          error: {
+            code: 'UNAUTHENTICATED',
+            message: 'Token expired',
+            debug: `exp=${claims.exp}, now=${now}, diff=${now - claims.exp}s ago`,
+          },
+        });
+        return;
+      }
+      req.actor = {
+        userId: claims.sub ?? 'unknown',
+        deviceId: 'web',
+        branchId: 'web',
+        roleId: 'owner',
+        permissions: ALL_PERMISSIONS,
+        isOwner: true,
+      };
+      console.log('[AUTH] OK — user:', claims.sub);
+      next();
+    } catch (err) {
+      console.log('[AUTH] EXCEPTION:', (err as Error).message);
+      res.status(401).json({
+        error: {
+          code: 'UNAUTHENTICATED',
+          message: 'Token verification failed',
+          debug: `exception: ${(err as Error).message}`,
+        },
+      });
       return;
     }
-
-    const claims = JSON.parse(base64urlDecode(payload!).toString()) as {
-      sub?: string;
-      email?: string;
-      exp?: number;
-      role?: string;
-    };
-
-    console.log('[AUTH] claims sub:', claims.sub, 'exp:', claims.exp, 'now:', Math.floor(Date.now() / 1000));
-    if (claims.exp && claims.exp * 1000 < Date.now()) {
-      console.log('[AUTH] FAIL: expired');
-      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Token expired' } });
-      return;
-    }
-
-    req.actor = {
-      userId: claims.sub ?? 'unknown',
-      deviceId: 'web',
-      branchId: 'web',
-      roleId: 'owner',
-      permissions: ALL_PERMISSIONS,
-      isOwner: true,
-    };
-
-    next();
   }
 
   app = express();
