@@ -312,6 +312,26 @@ try {
   app.use('/api/categories', categoryRoutes(categoryCtrl, guard));
   app.use('/api/products', productRoutes(productCtrl, guard));
 
+  // Stub endpoints — not yet converted to async Postgres driver
+  app.get('/api/inventory/stock', (_req: Request, res: Response) => {
+    res.json({ data: { items: [], total: 0, page: 1, limit: 50 } });
+  });
+  app.get('/api/installments/templates', (_req: Request, res: Response) => {
+    res.json({ data: [] });
+  });
+  app.get('/api/dashboard/:widget', (_req: Request, res: Response) => {
+    res.json({ data: {} });
+  });
+  app.get('/api/customers', (_req: Request, res: Response) => {
+    res.json({ data: { items: [], total: 0, page: 1, limit: 50 } });
+  });
+  app.get('/api/sales', (_req: Request, res: Response) => {
+    res.json({ data: { items: [], total: 0, page: 1, limit: 50 } });
+  });
+  app.get('/api/settings', (_req: Request, res: Response) => {
+    res.json({ data: [] });
+  });
+
   app.use(buildErrorHandler(logger));
 
   console.log('[BOOT] app ready');
