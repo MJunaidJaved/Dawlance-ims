@@ -39,10 +39,28 @@ function rawSigToDer(raw: Buffer): Buffer {
   return seq;
 }
 
-console.log('[BOOT] api/index.ts loaded — v5-stubs');
+console.log('[BOOT] api/index.ts loaded — v6');
 
 let app: express.Express;
 let bootError: Error | null = null;
+
+function corsMiddleware(req: Request, res: Response, next: NextFunction) {
+  const origin = req.headers.origin ?? '';
+  const allowed =
+    origin === '' ||
+    origin.startsWith('http://localhost') ||
+    origin.startsWith('http://127.0.0.1') ||
+    origin === 'https://dawlance-ims-fin8.vercel.app' ||
+    origin.endsWith('.vercel.app');
+  if (allowed) {
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,x-device-id,x-branch-id');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
+  if (req.method === 'OPTIONS') { res.sendStatus(204); return; }
+  next();
+}
 
 function base64urlDecode(str: string): Buffer {
   return Buffer.from(str.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
@@ -68,11 +86,23 @@ try {
 
   // Fetch JWKS from Supabase to get the public key for ES256 verification
   console.log('[BOOT] fetching JWKS from', supabaseUrl);
-  const jwksRes = await fetch(`${supabaseUrl}/auth/v1/.well-known/jwks.json`);
-  if (!jwksRes.ok) {
-    throw new Error(`Failed to fetch JWKS: ${jwksRes.status} ${jwksRes.statusText}`);
+  let jwks: { keys: Array<{ kid: string; kty: string; crv?: string; x?: string; y?: string; alg?: string; use?: string }> };
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const jwksRes = await fetch(`${supabaseUrl}/auth/v1/.well-known/jwks.json`, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!jwksRes.ok) {
+        throw new Error(`JWKS HTTP ${jwksRes.status} ${jwksRes.statusText}`);
+      }
+      jwks = await jwksRes.json() as typeof jwks;
+      break;
+    } catch (e) {
+      console.log(`[BOOT] JWKS attempt ${attempt}/3 failed:`, (e as Error).message);
+      if (attempt === 3) throw new Error(`Failed to fetch JWKS after 3 attempts: ${(e as Error).message}`);
+      await new Promise(r => setTimeout(r, 1000 * attempt));
+    }
   }
-  const jwks = await jwksRes.json() as { keys: Array<{ kid: string; kty: string; crv?: string; x?: string; y?: string; alg?: string; use?: string }> };
   console.log('[BOOT] JWKS loaded, keys:', jwks.keys.map(k => ({ kid: k.kid, alg: k.alg, kty: k.kty })));
 
   // Build a kid → KeyObject map for fast lookup
@@ -233,26 +263,7 @@ try {
 
   app = express();
 
-  const allowedOrigins = (process.env.CORS_ORIGINS?.split(',') ?? []).concat([
-    'https://dawlance-ims-fin8.vercel.app',
-  ]);
-  app.use((req, res, next) => {
-    const origin = req.headers.origin ?? '';
-    const allowed =
-      origin === '' ||
-      origin.startsWith('http://localhost') ||
-      origin.startsWith('http://127.0.0.1') ||
-      allowedOrigins.includes(origin) ||
-      origin.endsWith('.vercel.app');
-    if (allowed) {
-      res.setHeader('Access-Control-Allow-Origin', origin || '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,x-device-id,x-branch-id');
-      res.setHeader('Access-Control-Allow-Credentials', 'true');
-    }
-    if (req.method === 'OPTIONS') { res.sendStatus(204); return; }
-    next();
-  });
+  app.use(corsMiddleware);
 
   app.use(express.json({ limit: '1mb' }));
 
@@ -347,14 +358,17 @@ try {
   console.error('[BOOT] FATAL:', err);
   bootError = err instanceof Error ? err : new Error(String(err));
   app = express();
+  app.use(corsMiddleware);
 }
 
 export default function handler(req: Request, res: Response) {
   if (bootError) {
-    res.status(500).json({
-      error: 'BOOT_FAILED',
-      message: bootError.message,
-      stack: bootError.stack,
+    corsMiddleware(req, res, () => {
+      res.status(500).json({
+        error: 'BOOT_FAILED',
+        message: bootError!.message,
+        stack: bootError!.stack,
+      });
     });
     return;
   }
