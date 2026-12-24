@@ -81,12 +81,6 @@ export class ProductRepository extends AsyncBaseRepository<ProductRow> {
     const offset = (page - 1) * limit;
     const like = search ? `%${search}%` : null;
 
-    // ensure indexes exist (idempotent DDL, portable on both engines)
-    await driver.run('CREATE INDEX IF NOT EXISTS idx_products_category_id ON products(category_id)');
-    await driver.run('CREATE INDEX IF NOT EXISTS idx_products_is_active ON products(is_active)');
-    await driver.run('CREATE INDEX IF NOT EXISTS idx_products_name ON products(name)');
-    await driver.run('CREATE INDEX IF NOT EXISTS idx_products_model_code ON products(model_code)');
-
     // a parent category includes everything inside its sub-categories
     const catClause = categoryId
       ? 'AND (p.category_id = ? OR p.category_id IN (SELECT id FROM categories WHERE parent_id = ?))'
