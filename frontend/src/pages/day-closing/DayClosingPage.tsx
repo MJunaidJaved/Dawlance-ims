@@ -36,7 +36,7 @@ export function DayClosingPage() {
       </div>
 
       <div style={{ background: 'var(--color-white)', border: '1px solid var(--color-gray-200)', padding: '12px', maxWidth: '400px' }}>
-        <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-gray-500)', marginBottom: '8px' }}>
+        <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-gray-500)', marginBottom: '8px' }}>
           Day: {today}
         </div>
         {closed ? (

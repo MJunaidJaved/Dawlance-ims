@@ -83,6 +83,7 @@
 }
 
 @media (max-width: 768px) {
+  .toolbar { display: none; }
   .kpiRow { flex-wrap: wrap; }
   .kpiRow > * { flex: 1 1 calc(50% - 4px); min-width: 0; }
   .panels { grid-template-columns: 1fr; }

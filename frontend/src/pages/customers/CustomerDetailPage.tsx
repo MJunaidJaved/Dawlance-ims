@@ -186,7 +186,7 @@ export function CustomerDetailPage() {
           <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* Payment overview */}
             <div className={detailStyles.paymentSummary}>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, textTransform: 'uppercase', color: 'var(--color-gray-600)', letterSpacing: '0.03em' }}>Payment Summary</div>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, color: 'var(--color-gray-600)' }}>Payment Summary</div>
               <div className={detailStyles.paymentSummaryGrid}>
                 <div>
                   <div style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>Total Payable</div>
@@ -207,7 +207,7 @@ export function CustomerDetailPage() {
 
             {/* Recent purchases */}
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, textTransform: 'uppercase', color: 'var(--color-gray-600)' }}>Recent Purchases</div>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: 'var(--color-gray-600)' }}>Recent Purchases</div>
               <DataTable
                 columns={saleCols}
                 rows={safeSales.slice(0, 5)}
@@ -225,7 +225,7 @@ export function CustomerDetailPage() {
 
             {/* Recent payments */}
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, textTransform: 'uppercase', color: 'var(--color-gray-600)' }}>Recent Payments</div>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: 'var(--color-gray-600)' }}>Recent Payments</div>
               <DataTable
                 columns={paymentCols}
                 rows={safePayments.slice(0, 5)}

@@ -154,7 +154,6 @@ export function CustomerListPage() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--color-gray-50)' }}>
       {/* Toolbar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'var(--color-white)', borderBottom: '1px solid var(--color-gray-200)', flexShrink: 0 }}>
-        <span style={{ fontWeight: 700, fontSize: 13 }}>Customers</span>
         <span style={{ flex: 1 }} />
         <Button size="toolbar" variant="primary" onClick={() => setAddOpen(true)}>+ Add Customer</Button>
         <Button size="toolbar" variant="secondary" onClick={() => refetch()}>Refresh</Button>

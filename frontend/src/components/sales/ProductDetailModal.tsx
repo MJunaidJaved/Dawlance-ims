@@ -29,7 +29,7 @@ interface Props {
 }
 
 const sectionTitle: React.CSSProperties = {
-  fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em',
+  fontSize: 11, fontWeight: 700,
   color: 'var(--color-gray-500)', margin: '10px 0 4px',
 };
 

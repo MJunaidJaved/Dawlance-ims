@@ -86,7 +86,7 @@ export function PlanDetailPage() {
         </div>
       </div>
       <div style={{ background: 'var(--color-white)', border: '1px solid var(--color-gray-200)' }}>
-        <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--color-gray-200)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-gray-500)' }}>
+        <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--color-gray-200)', fontSize: '11px', fontWeight: 700, color: 'var(--color-gray-500)' }}>
           Installment Schedule
         </div>
         <DataTable columns={cols} rows={Array.isArray(schedule) ? schedule : []} rowKey={r => r.id} loading={schedLoading} emptyMessage="No schedule yet" />

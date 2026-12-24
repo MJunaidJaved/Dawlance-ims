@@ -225,7 +225,7 @@ export function ProductDetailPage() {
 
             {product.description && (
               <div style={{ marginBottom: 16 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-gray-500)', marginBottom: 6 }}>Description</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-gray-500)', marginBottom: 6 }}>Description</div>
                 <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--color-gray-700)' }}>{product.description}</div>
               </div>
             )}
@@ -235,7 +235,7 @@ export function ProductDetailPage() {
               <div>
                 {specSections.map(section => (
                   <div key={section.title} style={{ marginBottom: 14 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-gray-500)', marginBottom: 6, paddingBottom: 4, borderBottom: '1px solid var(--color-gray-100)' }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-gray-500)', marginBottom: 6, paddingBottom: 4, borderBottom: '1px solid var(--color-gray-100)' }}>
                       {section.title}
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 16px' }}>

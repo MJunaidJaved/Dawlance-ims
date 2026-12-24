@@ -40,7 +40,7 @@ export function SyncStatusPage() {
 
       {conflictList.length > 0 && (
         <div style={{ background: 'var(--color-white)', border: '1px solid var(--color-gray-200)' }}>
-          <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--color-gray-200)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-gray-500)' }}>
+          <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--color-gray-200)', fontSize: '11px', fontWeight: 700, color: 'var(--color-gray-500)' }}>
             Open Conflicts
           </div>
           {conflictList.map(c => (

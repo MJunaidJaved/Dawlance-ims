@@ -38,7 +38,7 @@ export function DataImportPage() {
     <FormLayout actions={[]}>
       <div style={{ display: 'flex', gap: '16px' }}>
         <div style={{ background: 'var(--color-white)', border: '1px solid var(--color-gray-200)', padding: '12px', width: '340px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-gray-500)', marginBottom: '4px' }}>Import Configuration</div>
+          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-gray-500)', marginBottom: '4px' }}>Import Configuration</div>
           <Select label="Import Type" value={importType} onChange={e => setImportType(e.target.value as ImportType)}>
             <option value="customers">Customers</option>
             <option value="products">Products</option>
@@ -60,7 +60,7 @@ export function DataImportPage() {
           )}
         </div>
         <div style={{ background: 'var(--color-white)', border: '1px solid var(--color-gray-200)', padding: '12px', flex: 1 }}>
-          <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--color-gray-500)', marginBottom: '8px' }}>Format Guide</div>
+          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-gray-500)', marginBottom: '8px' }}>Format Guide</div>
           <div style={{ fontSize: '12px', color: 'var(--color-gray-600)', lineHeight: 1.75 }}>
             <strong>Customers CSV columns:</strong> full_name, phone, cnic, address, credit_limit_rs<br />
             <strong>Products CSV columns:</strong> model_code, name, category, cash_price_rs, cost_price_rs, is_serialized<br />

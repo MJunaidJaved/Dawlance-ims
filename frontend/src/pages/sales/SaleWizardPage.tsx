@@ -261,7 +261,7 @@ export function SaleWizardPage() {
       {step === 'confirm' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '460px' }}>
           <div style={{ background: 'var(--color-white)', border: '1px solid var(--color-gray-200)', padding: '14px' }}>
-            <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-gray-500)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Sale Summary</div>
+            <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-gray-500)', marginBottom: '10px' }}>Sale Summary</div>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
               <tbody>
                 <tr><td style={{ color: 'var(--color-gray-500)', padding: '3px 0', width: '110px' }}>Customer</td><td style={{ fontWeight: 600 }}>{selectedCustomer?.full_name ?? customerId}</td></tr>
