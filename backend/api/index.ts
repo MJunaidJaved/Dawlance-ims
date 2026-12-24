@@ -317,7 +317,16 @@ try {
     );
     res.json({ data: rows });
   }));
-  app.get('/api/installments/templates', (_r: Request, res: Response) => { res.json({ data: [] }); });
+  app.get('/api/installments/templates', asyncRoute(async (_r: Request, res: Response) => {
+    const rows = await driver.all<Record<string, unknown>>(
+      `SELECT id, name, installments_count, pricing_method, markup_value,
+              advance_type, advance_value, guarantors_required
+       FROM plan_templates
+       WHERE is_active = 1 AND deleted_at IS NULL
+       ORDER BY name`,
+    );
+    res.json({ data: rows });
+  }));
   app.get('/api/dashboard/summary', asyncRoute(async (req: Request, res: Response) => {
     const branchId = req.actor!.branchId;
     const lowStock = await driver.get<{ cnt: number }>(
@@ -327,9 +336,32 @@ try {
          AND COALESCE(s.qty_on_hand, 0) <= COALESCE(p.reorder_level, 5)`,
       [branchId],
     );
-    res.json({ data: { today_sales_count: 0, today_sales_amount: 0, outstanding_credit: 0, active_installments: 0, low_stock_count: Number(lowStock?.cnt ?? 0) } });
+    const todaySales = await driver.get<{ cnt: number; total: number }>(
+      `SELECT COUNT(*) AS cnt, COALESCE(SUM(total_payable), 0) AS total
+       FROM sales WHERE branch_id = ? AND sale_date = CURRENT_DATE`,
+      [branchId],
+    );
+    res.json({ data: {
+      today_sales_count: Number(todaySales?.cnt ?? 0),
+      today_sales_amount: Number(todaySales?.total ?? 0),
+      outstanding_credit: 0,
+      active_installments: 0,
+      low_stock_count: Number(lowStock?.cnt ?? 0),
+    } });
   }));
-  app.get('/api/dashboard/today-sales', (_r: Request, res: Response) => { res.json({ data: [] }); });
+  app.get('/api/dashboard/today-sales', asyncRoute(async (req: Request, res: Response) => {
+    const branchId = req.actor!.branchId;
+    const rows = await driver.all<Record<string, unknown>>(
+      `SELECT s.id, s.sale_no, s.sale_type, s.total_payable, s.created_at,
+              c.full_name AS customer_name
+       FROM sales s
+       LEFT JOIN customers c ON c.id = s.customer_id
+       WHERE s.branch_id = ? AND s.sale_date = CURRENT_DATE
+       ORDER BY s.created_at DESC`,
+      [branchId],
+    );
+    res.json({ data: rows });
+  }));
   app.get('/api/dashboard/upcoming-dues', (_r: Request, res: Response) => { res.json({ data: [] }); });
   app.get('/api/dashboard/low-stock', asyncRoute(async (req: Request, res: Response) => {
     const branchId = req.actor!.branchId;
@@ -349,10 +381,239 @@ try {
     res.json({ data: rows });
   }));
   app.get('/api/dashboard/:widget', (_r: Request, res: Response) => { res.json({ data: [] }); });
-  app.get('/api/customers', (_r: Request, res: Response) => { res.json({ data: [] }); });
-  app.get('/api/sales', (_r: Request, res: Response) => { res.json({ data: { items: [], total: 0, page: 1, limit: 50 } }); });
+  app.get('/api/customers', asyncRoute(async (_r: Request, res: Response) => {
+    const rows = await driver.all<Record<string, unknown>>(
+      `SELECT c.id, c.customer_code, c.full_name, c.phone, c.cnic,
+              c.address, c.status, c.credit_limit, c.created_at,
+              COALESCE(b.balance, 0) AS balance
+       FROM customers c
+       LEFT JOIN v_customer_balance b ON b.customer_id = c.id
+       WHERE c.deleted_at IS NULL
+       ORDER BY c.full_name`,
+    );
+    res.json({ data: rows });
+  }));
+
+  // ── Sales ────────────────────────────────────────────────────────────
+  app.get('/api/sales', asyncRoute(async (req: Request, res: Response) => {
+    const branchId = req.actor!.branchId;
+    const q = req.query as Record<string, string | undefined>;
+    let where = 'WHERE s.branch_id = ?';
+    const params: unknown[] = [branchId];
+    if (q['sale_type'] && q['sale_type'] !== 'all') {
+      where += ' AND s.sale_type = ?';
+      params.push(q['sale_type']);
+    }
+    const rows = await driver.all<Record<string, unknown>>(
+      `SELECT
+         s.id, s.sale_no, s.sale_type, s.sale_date, s.total_payable, s.created_at,
+         c.full_name AS customer_name,
+         COALESCE((SELECT SUM(ep.amount) FROM v_effective_payments ep WHERE ep.sale_id = s.id), 0) AS amount_paid,
+         s.total_payable - COALESCE((SELECT SUM(ep.amount) FROM v_effective_payments ep WHERE ep.sale_id = s.id), 0) AS balance
+       FROM sales s
+       LEFT JOIN customers c ON c.id = s.customer_id
+       ${where}
+       ORDER BY s.created_at DESC
+       LIMIT 500`,
+      params,
+    );
+    res.json({ data: rows });
+  }));
+
+  app.get('/api/sales/:id', asyncRoute(async (req: Request, res: Response) => {
+    const sale = await driver.get<Record<string, unknown>>(
+      'SELECT * FROM sales WHERE id = ?', [req.params['id']],
+    );
+    if (!sale) { res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Sale not found' } }); return; }
+    const items = await driver.all<Record<string, unknown>>(
+      `SELECT si.*, p.name AS product_name, p.model_code
+       FROM sale_items si
+       JOIN products p ON p.id = si.product_id
+       WHERE si.sale_id = ?`,
+      [req.params['id']],
+    );
+    res.json({ data: { ...sale, items } });
+  }));
+
+  app.post('/api/sales', asyncRoute(async (req: Request, res: Response) => {
+    const { paisa, subMoney, addMoney, mulMoney } = await import('@dawlance/shared');
+    const actor = req.actor!;
+    const b = req.body;
+
+    const input = {
+      id: b.id ?? undefined as string | undefined,
+      customerId: b.customerId ?? b.customer_id ?? undefined as string | undefined,
+      saleType: (b.saleType ?? b.sale_type) as string,
+      saleDate: (b.saleDate ?? b.sale_date) as string,
+      planTemplateId: b.planTemplateId ?? b.plan_template_id ?? undefined as string | undefined,
+      advanceAmount: b.advanceAmount ?? b.advance_paisa ?? undefined as number | undefined,
+      notes: b.notes ?? undefined as string | undefined,
+      discountAmount: b.discountAmount ?? b.discount_amount ?? undefined as number | undefined,
+      items: ((b.items ?? []) as Record<string, unknown>[]).map(it => ({
+        productId: (it.productId ?? it.product_id) as string,
+        stockUnitId: (it.stockUnitId ?? it.stock_unit_id ?? null) as string | null,
+        quantity: Number(it.quantity),
+        unitCashPrice: Number(it.unitCashPrice ?? it.unit_cash_price ?? it.unitSalePrice ?? it.unit_sale_price ?? 0),
+        unitSalePrice: Number(it.unitSalePrice ?? it.unit_sale_price ?? 0),
+        unitCost: Number(it.unitCost ?? it.unit_cost ?? 0),
+        lineDiscount: Number(it.lineDiscount ?? it.line_discount ?? 0),
+      })),
+    };
+
+    if (!input.items.length) {
+      res.status(400).json({ error: { code: 'VALIDATION', message: 'Sale must have at least one item' } });
+      return;
+    }
+    if (input.saleType !== 'cash' && !input.customerId) {
+      res.status(400).json({ error: { code: 'VALIDATION', message: 'Customer is required for non-cash sales' } });
+      return;
+    }
+
+    // Look up real unit costs from products (frontend may send 0)
+    for (const item of input.items) {
+      if (item.unitCost === 0) {
+        const prod = await driver.get<{ cost_price: number }>('SELECT cost_price FROM products WHERE id = ?', [item.productId]);
+        if (prod) item.unitCost = prod.cost_price;
+      }
+    }
+
+    // Stock check
+    for (const item of input.items) {
+      const stock = await driver.get<{ qty_on_hand: number }>(
+        'SELECT qty_on_hand FROM v_stock_on_hand WHERE branch_id = ? AND product_id = ?',
+        [actor.branchId, item.productId],
+      );
+      if ((stock?.qty_on_hand ?? 0) < item.quantity) {
+        const p = await driver.get<{ name: string }>('SELECT name FROM products WHERE id = ?', [item.productId]);
+        res.status(400).json({ error: { code: 'INSUFFICIENT_STOCK', message: `Not enough stock for ${p?.name ?? item.productId}. Available: ${stock?.qty_on_hand ?? 0}, requested: ${item.quantity}` } });
+        return;
+      }
+    }
+
+    const saleId = input.id ?? ids.next();
+
+    // Idempotency
+    const existing = await driver.get<{ id: string; sale_no: string }>('SELECT id, sale_no FROM sales WHERE id = ?', [saleId]);
+    if (existing) {
+      res.status(201).json({ data: { id: existing.id, saleNo: existing.sale_no } });
+      return;
+    }
+
+    const result = await asyncUow.run(async (tx) => {
+      const br = await tx.get<{ id: string; code: string }>('SELECT id, code FROM branches WHERE id = ?', [actor.branchId]);
+      if (!br) throw new Error('Branch not found');
+      const dev = await tx.get<{ id: string; code: string }>('SELECT id, code FROM devices WHERE id = ?', [actor.deviceId]);
+      if (!dev) throw new Error('Device not found');
+      const now = clock.nowIso();
+
+      // Document sequence
+      const seqRow = await tx.get<{ next_number: number }>(
+        `INSERT INTO document_sequences (device_id, doc_type, next_number)
+         VALUES (?, 'sale', 1)
+         ON CONFLICT (device_id, doc_type) DO UPDATE SET next_number = document_sequences.next_number + 1
+         RETURNING next_number`,
+        [actor.deviceId],
+      );
+      const saleNo = `${br.code}-${dev.code}-S${(seqRow!.next_number).toString().padStart(6, '0')}`;
+
+      // Compute totals
+      let subtotalCash = paisa(0);
+      let totalPayable = paisa(0);
+      const itemRows: Array<{
+        id: string; sale_id: string; product_id: string; stock_unit_id: string | null;
+        quantity: number; unit_cash_price: number; unit_sale_price: number;
+        unit_cost: number; line_discount: number; line_total: number;
+      }> = [];
+
+      for (const item of input.items) {
+        const lineTotal = mulMoney(paisa(item.unitSalePrice), item.quantity);
+        const lineCash = mulMoney(paisa(item.unitCashPrice), item.quantity);
+        const lineDiscount = paisa(item.lineDiscount);
+        subtotalCash = addMoney(subtotalCash, lineCash);
+        totalPayable = addMoney(totalPayable, subMoney(lineTotal, lineDiscount));
+        itemRows.push({
+          id: ids.next(),
+          sale_id: saleId,
+          product_id: item.productId,
+          stock_unit_id: item.stockUnitId,
+          quantity: item.quantity,
+          unit_cash_price: item.unitCashPrice,
+          unit_sale_price: item.unitSalePrice,
+          unit_cost: item.unitCost,
+          line_discount: item.lineDiscount,
+          line_total: subMoney(lineTotal, lineDiscount),
+        });
+      }
+
+      const discountAmount = paisa(input.discountAmount ?? 0);
+      totalPayable = subMoney(totalPayable, discountAmount);
+      const markupAmount = subMoney(totalPayable, subtotalCash);
+
+      // Insert sale
+      await tx.run(
+        `INSERT INTO sales (id, sale_no, branch_id, customer_id, sale_type, sale_date, salesperson_id,
+         subtotal_cash_price, discount_amount, discount_approved_by, markup_amount, total_payable,
+         bank_name, bank_fee_amount, plan_template_id, is_opening_balance, import_batch_id,
+         notes, created_by, device_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [saleId, saleNo, actor.branchId, input.customerId ?? null, input.saleType,
+         input.saleDate, actor.userId, subtotalCash, discountAmount, null,
+         markupAmount, totalPayable, null, 0, input.planTemplateId ?? null,
+         0, null, input.notes ?? null, actor.userId, actor.deviceId, now],
+      );
+
+      // Insert items + stock movements
+      for (const ir of itemRows) {
+        await tx.run(
+          `INSERT INTO sale_items (id, sale_id, product_id, stock_unit_id, quantity,
+           unit_cash_price, unit_sale_price, unit_cost, line_discount, line_total)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [ir.id, ir.sale_id, ir.product_id, ir.stock_unit_id, ir.quantity,
+           ir.unit_cash_price, ir.unit_sale_price, ir.unit_cost, ir.line_discount, ir.line_total],
+        );
+
+        await tx.run(
+          `INSERT INTO stock_movements (id, branch_id, product_id, stock_unit_id, qty_change,
+           movement_type, ref_type, ref_id, unit_cost, reason, approved_by, created_by, device_id, created_at)
+           VALUES (?, ?, ?, ?, ?, 'sale', 'sale', ?, ?, NULL, NULL, ?, ?, ?)`,
+          [ids.next(), actor.branchId, ir.product_id, ir.stock_unit_id, -ir.quantity,
+           saleId, ir.unit_cost, actor.userId, actor.deviceId, now],
+        );
+      }
+
+      // Audit log
+      await tx.run(
+        `INSERT INTO audit_log (id, table_name, record_id, action, new_values, user_id, device_id, created_at)
+         VALUES (?, 'sales', ?, 'insert', ?, ?, ?, ?)`,
+        [ids.next(), saleId, JSON.stringify({ sale_no: saleNo, total_payable: totalPayable, items: itemRows.length }),
+         actor.userId, actor.deviceId, now],
+      );
+
+      return { id: saleId, saleNo };
+    });
+
+    res.status(201).json({ data: result });
+  }));
+
   app.get('/api/settings', (_r: Request, res: Response) => { res.json({ data: [] }); });
-  app.get('/api/payments', (_r: Request, res: Response) => { res.json({ data: { items: [], total: 0, page: 1, limit: 50 } }); });
+  app.get('/api/payments', asyncRoute(async (req: Request, res: Response) => {
+    const branchId = req.actor!.branchId;
+    const rows = await driver.all<Record<string, unknown>>(
+      `SELECT p.id, p.receipt_no, p.method, p.amount, p.received_at,
+              p.needs_verification, p.purpose,
+              c.full_name AS customer_name,
+              CASE WHEN p.needs_verification = 0 THEN 1
+                   WHEN EXISTS(SELECT 1 FROM payment_verifications pv WHERE pv.payment_id = p.id AND pv.status = 'verified') THEN 1
+                   ELSE 0 END AS verified
+       FROM payments p
+       LEFT JOIN customers c ON c.id = p.customer_id
+       WHERE p.branch_id = ?
+       ORDER BY p.created_at DESC
+       LIMIT 500`,
+      [branchId],
+    );
+    res.json({ data: rows });
+  }));
 
   // Catch-all — empty data instead of 404
   app.all('/api/*', (req: Request, res: Response) => {
