@@ -2,7 +2,8 @@ interface ElectronAPI {
   getBackendUrl: () => Promise<string>;
   getAppVersion: () => Promise<string>;
   getPlatform: () => string;
-  printReceipt: (html: string) => Promise<void>;
+  printEscPos: (payload: { data: unknown; copyTypes: string[]; printerName?: string }) => Promise<{ success: boolean; error?: string }>;
+  listPrinters: () => Promise<string[]>;
   selectFile: (filters: { name: string; extensions: string[] }[]) => Promise<string | null>;
   saveFile: (defaultName: string, data: Uint8Array) => Promise<boolean>;
   minimize: () => void;

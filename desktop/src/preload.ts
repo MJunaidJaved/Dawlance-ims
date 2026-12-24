@@ -5,9 +5,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppVersion: () => ipcRenderer.invoke('get-app-version') as Promise<string>,
   getPlatform: () => process.platform,
 
-  printReceipt: (html: string) =>
-    ipcRenderer.invoke('print-receipt', html) as Promise<void>,
-
   printEscPos: (payload: { data: unknown; copyTypes: string[]; printerName?: string }) =>
     ipcRenderer.invoke('print-escpos', payload) as Promise<{ success: boolean; error?: string }>,
 

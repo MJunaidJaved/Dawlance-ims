@@ -84,10 +84,12 @@ export default function ReceiptModal({ open, onClose, data, autoPrint = false }:
   const tryEscPos = async (copyTypes: CopyType[]): Promise<boolean> => {
     if (typeof window === 'undefined') return false;
     const api = (window as any).electronAPI;
-    if (!api?.printEscPos || !data) return false;
+    if (!api?.printEscPos || !api?.listPrinters || !data) return false;
 
     try {
-      const result = await api.printEscPos({ data, copyTypes });
+      const printers: string[] = await api.listPrinters();
+      if (!printers.length) return false;
+      const result = await api.printEscPos({ data, copyTypes, printerName: printers[0] });
       return result?.success === true;
     } catch {
       return false;

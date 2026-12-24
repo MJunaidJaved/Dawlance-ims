@@ -191,20 +191,6 @@ function createMainWindow(): void {
 ipcMain.handle('get-backend-url', () => `http://127.0.0.1:${backendPort}`);
 ipcMain.handle('get-app-version', () => app.getVersion());
 
-ipcMain.handle('print-receipt', async (_event, html: string) => {
-  const printWin = new BrowserWindow({
-    show: false,
-    webPreferences: { nodeIntegration: false, contextIsolation: true },
-  });
-  await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-  await new Promise<void>((resolve) => {
-    printWin.webContents.print({ silent: false }, () => {
-      printWin.close();
-      resolve();
-    });
-  });
-});
-
 ipcMain.handle('list-printers', async () => {
   if (!mainWindow) return [];
   const printers = await mainWindow.webContents.getPrintersAsync();
