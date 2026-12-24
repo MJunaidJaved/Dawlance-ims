@@ -105,6 +105,18 @@ describe('Phase 9 — change is returned on the spot and cash sales are recorded
     assert.equal(more.status, 400);
   });
 
+  it('standard plans: created on request, once; no invented rates; the sale screen can list them', async () => {
+    assert.equal(((await (await fetch(`${base}/api/installments/templates`, { headers: H })).json()) as { data: unknown[] }).data.length, 0);
+    const a = await post('/api/plan-templates/defaults', {});
+    assert.equal(a.status, 201);
+    assert.equal(((await a.json()) as { data: { created: number } }).data.created, 4);
+    assert.equal(((await (await post('/api/plan-templates/defaults', {})).json()) as { data: { created: number } }).data.created, 0);
+    const list = ((await (await fetch(`${base}/api/installments/templates`, { headers: H })).json()) as { data: Array<{ sale_type: string; installments_count: number | null; markup_value: number; advance_value: number; credit_days: number | null }> }).data;
+    assert.deepEqual(list.map(p => [p.sale_type, p.installments_count]), [['credit', null], ['installment', 3], ['installment', 6], ['installment', 12]]);
+    assert.ok(list.every(p => p.markup_value === 0 && p.advance_value === 0));
+    assert.equal(list[0]!.credit_days, 30);
+  });
+
   it('a non-cash overpayment is refused', async () => {
     const cr = await (await sale({ saleType: 'credit', customerId: 'cu1' })).json() as { data: { id: string } };
     const res = await post('/api/payments', { customerId: 'cu1', saleId: cr.data.id, purpose: 'credit', method: 'bank', transactionRef: 'B-1', amount: 1500000 });

@@ -9,6 +9,7 @@ import { asyncRoute } from '../middlewares/asyncRoute.js';
 import { ConflictError, NotFoundError, ValidationError } from '../utils/AppError.js';
 import { createPurchaseSchema, validateBody } from '../validators/schemas.js';
 import { addMoney, mulMoney, paisa, subMoney } from './money.js';
+import { DEFAULT_PLANS, defaultPlanId } from '../data/default-plans.js';
 
 interface Deps {
   readonly driver: DbDriver;
@@ -251,6 +252,30 @@ export function webCoreRoutes(d: Deps): Router {
         [ids.next(), id, JSON.stringify({ payment_id: paymentId, decision: body.decision }), actor.userId, actor.deviceId, now]);
     });
     res.json({ data: { id } });
+  }));
+
+  // ── Standard starting plans (only when asked; adds the ones that are missing, never touches existing plans) ──
+  r.post('/plan-templates/defaults', guard.require('plan_template.manage'), asyncRoute(async (req: Request, res: Response) => {
+    const actor = req.actor!;
+    const now = clock.nowIso();
+    let created = 0;
+    await uow.run(async tx => {
+      for (const d of DEFAULT_PLANS) {
+        const id = defaultPlanId(d.key);
+        const r2 = await tx.run(
+          `INSERT INTO plan_templates (id, name, sale_type, pricing_method, markup_value, installments_count, frequency, advance_type, advance_value,
+             guarantors_required, credit_days, is_active, created_by, created_at, updated_at)
+           VALUES (?, ?, ?, 'none', 0, ?, 'monthly', 'none', 0, 0, ?, 1, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
+          [id, d.name, d.saleType, d.installments, d.creditDays, actor.userId, now, now]);
+        if (r2.changes > 0) {
+          created += 1;
+          await tx.run(
+            `INSERT INTO audit_log (id, table_name, record_id, action, new_values, user_id, device_id, created_at) VALUES (?, 'plan_templates', ?, 'insert', ?, ?, ?, ?)`,
+            [ids.next(), id, JSON.stringify({ name: d.name, standard: true }), actor.userId, actor.deviceId, now]);
+        }
+      }
+    });
+    res.status(201).json({ data: { created } });
   }));
 
   // ── Plain reports (same queries as the desktop ReportRepository) ──

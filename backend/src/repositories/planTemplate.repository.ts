@@ -9,6 +9,11 @@ export class PlanTemplateRepository extends BaseRepository<PlanTemplateRow> {
     super(db);
   }
 
+  /** True if a template with this id exists (deleted ones count, so a removed default is not silently re-created). */
+  exists(id: string): boolean {
+    return this.stmt('SELECT 1 FROM plan_templates WHERE id = ?').get(id) !== undefined;
+  }
+
   insert(row: PlanTemplateRow): void {
     this.stmt(
       `INSERT INTO plan_templates (id, name, sale_type, pricing_method, markup_value, markup_on,

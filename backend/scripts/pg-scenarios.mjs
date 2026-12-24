@@ -296,4 +296,31 @@ export async function runScenarios({ call, check, pool, assert }) {
     await assert.rejects(pool.query(`UPDATE products SET cost_price = 0 WHERE id = $1`, [ok.body.data.id]), /products_prices_positive/);
     await assert.rejects(pool.query(`INSERT INTO products (id, category_id, model_code, name, cost_price, cash_price, created_at, updated_at) VALUES ('bad','cat1','BAD','Bad',0,1,'x','x')`), /products_prices_positive/);
   });
+
+  await check('SALE SCREEN: customer search finds a new customer by name, phone or code; the list is not capped to one', async () => {
+    const mk = n => call('POST', '/api/customers', { fullName: `Search Person ${n}`, phone: `0311000000${n}` });
+    const [a, b] = [await mk(1), await mk(2)];
+    assert.equal(a.status, 201); assert.equal(b.status, 201);
+    const all = (await call('GET', '/api/customers')).body.data;
+    assert.ok(all.some(c => c.id === a.body.data.id) && all.some(c => c.id === b.body.data.id));
+    const byName = (await call('GET', '/api/customers?q=search%20person%201')).body.data;
+    assert.deepEqual(byName.map(c => c.id), [a.body.data.id]);
+    const byPhone = (await call('GET', '/api/customers?q=03110000002')).body.data;
+    assert.deepEqual(byPhone.map(c => c.id), [b.body.data.id]);
+    const byCode = (await call('GET', `/api/customers?q=${encodeURIComponent(a.body.data.customerCode)}`)).body.data;
+    assert.equal(byCode.length, 1);
+    assert.equal((await call('GET', '/api/customers?q=%25')).body.data.length, 0, 'a % in the search is text, not a wildcard');
+    assert.equal(typeof byName[0].balance, 'number');
+  });
+  await check('STANDARD PLANS: created on request, once, with ids that cannot duplicate; the sale screen lists them', async () => {
+    assert.equal((await call('GET', '/api/installments/templates')).body.data.length, 0);
+    const first = await call('POST', '/api/plan-templates/defaults');
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    assert.equal(first.body.data.created, 4);
+    assert.equal((await call('POST', '/api/plan-templates/defaults')).body.data.created, 0, 'second request adds nothing');
+    const list = (await call('GET', '/api/installments/templates')).body.data;
+    assert.deepEqual(list.map(p => [p.sale_type, p.installments_count]), [['credit', null], ['installment', 3], ['installment', 6], ['installment', 12]]);
+    assert.equal(list[0].credit_days, 30);
+    assert.ok(list.every(p => p.markup_value === 0 && p.advance_value === 0), 'no invented rates');
+  });
 }

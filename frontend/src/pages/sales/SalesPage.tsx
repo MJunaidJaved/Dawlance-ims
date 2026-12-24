@@ -6,10 +6,8 @@ import { addMoney, mulMoney, applyBps, ZERO_PAISA, type Paisa, type Bps } from '
 import { useNavigate } from 'react-router-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Toolbar } from '@/components/shell/Toolbar.js';
-import { Modal } from '@/components/base/Modal.js';
 import { MoneyDisplay } from '@/components/data/MoneyDisplay.js';
 import { Select } from '@/components/base/Select.js';
-import { Button } from '@/components/base/Button.js';
 import { useQuery } from '@/hooks/useQuery.js';
 import { useApi } from '@/hooks/useApi.js';
 import { useToast } from '@/hooks/useToast.js';
@@ -19,9 +17,9 @@ import { AppContext } from '@/contexts/AppContext.js';
 import { getProductImagePath } from '@/utils/getAssetPath.js';
 import { resizeCloud } from '@/utils/catalog.js';
 import { ProductDetailModal } from '@/components/sales/ProductDetailModal.js';
-import { CheckoutDialog } from '@/components/sales/CheckoutDialog.js';
+import { CheckoutDialog, type PlanTemplate } from '@/components/sales/CheckoutDialog.js';
+import { QuickCustomerModal } from '@/components/sales/QuickCustomerModal.js';
 import ReceiptModal from '@/components/receipt/ReceiptModal.js';
-import type { ReceiptData } from '@/components/receipt/Receipt.js';
 import styles from './SalesPage.module.css';
 
 /* ── Types ── */
@@ -52,10 +50,6 @@ interface Customer {
   id: string; full_name: string; phone: string; balance: number; customer_code: string;
 }
 
-interface PlanTemplate {
-  id: string; name: string; installments_count: number | null;
-  markup_value: number; advance_value: number; advance_type: string;
-}
 
 interface HeldInvoice {
   id: string; customer: Customer | null; items: InvoiceItem[];
@@ -444,6 +438,7 @@ function InvoicePanel({
   onProceed: () => void;
 }) {
   const [showCustomerSearch, setShowCustomerSearch] = useState(false);
+  const [showNewCustomer, setShowNewCustomer] = useState(false);
   const needsCustomer = saleType === 'credit' || saleType === 'installment';
   const needsPlan = saleType === 'installment';
   const proceedDisabled =
@@ -480,10 +475,16 @@ function InvoicePanel({
         {showCustomerSearch && (
           <CustomerSearchOverlay
             onSelect={c => { setShowCustomerSearch(false); onCustomerSelect(c); }}
-            onNewCustomer={() => setShowCustomerSearch(false)}
+            onNewCustomer={() => setShowNewCustomer(true)}
             onClose={() => setShowCustomerSearch(false)}
           />
         )}
+        {/* Add a customer without leaving the invoice: they come back already selected */}
+        <QuickCustomerModal
+          open={showNewCustomer}
+          onClose={() => setShowNewCustomer(false)}
+          onCreated={c => { setShowNewCustomer(false); setShowCustomerSearch(false); onCustomerSelect(c); }}
+        />
       </div>
 
       <div className={styles.invoiceItems}>
@@ -587,7 +588,9 @@ export function SalesPage() {
   const categories = (Array.isArray(apiCategories) ? apiCategories : []).filter(c => !c.parent_id);
 
   const { data: apiPlans } = useQuery<PlanTemplate[]>('/api/installments/templates');
-  const plans = Array.isArray(apiPlans) ? apiPlans : [];
+  const allPlans = Array.isArray(apiPlans) ? apiPlans : [];
+  const plans = allPlans.filter(p => p.sale_type === 'installment');
+  const creditDays = allPlans.find(p => p.sale_type === 'credit')?.credit_days ?? 30;
 
   const [catFilter, setCatFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -604,6 +607,8 @@ export function SalesPage() {
   const [heldInvoices, setHeldInvoices] = useState<HeldInvoice[]>(loadHeld);
   const [showHoldMenu, setShowHoldMenu] = useState(false);
   const [completedSaleNo, setCompletedSaleNo] = useState<string | null>(null);
+  // One id for this checkout attempt: pressing Complete twice, or retrying after a dropped connection, saves ONE sale.
+  const [saleAttemptId, setSaleAttemptId] = useState(() => crypto.randomUUID());
   const [cashResult, setCashResult] = useState<{ tendered: number; changeDue: number } | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
@@ -652,6 +657,7 @@ export function SalesPage() {
   }) {
     try {
       const result = await api.post<{ id: string; saleNo: string; tendered?: number; changeDue?: number }>('/api/sales', {
+        id: saleAttemptId,
         // cash sales: what the customer handed over and how (the server works out the change)
         ...(payload.saleType === 'cash' ? { paymentMethod: payload.paymentMethod, amountTendered: payload.amountTendered, transactionRef: payload.transactionRef || undefined } : {}),
         customerId: payload.customerId ?? customer?.id ?? null,
@@ -669,11 +675,13 @@ export function SalesPage() {
           lineDiscount: 0,
         })),
       });
+      setSaleAttemptId(crypto.randomUUID());
       setCompletedSaleNo(result.saleNo);
       setCashResult(result.tendered !== undefined ? { tendered: result.tendered, changeDue: result.changeDue ?? 0 } : null);
       setCheckout(false);
       setReceipt(true);
     } catch {
+      // the checkout stays open with everything filled in; pressing Complete again safely retries the same sale
       addToast('error', 'Sale failed — check the connection and try again');
     }
   }
@@ -799,9 +807,10 @@ export function SalesPage() {
         open={checkout}
         onClose={() => setCheckout(false)}
         items={items}
-        customers={customer ? [customer] : []}
-        planTemplates={plans}
+        planTemplates={allPlans}
+        creditDays={creditDays}
         selectedCustomer={customer}
+        onCustomerCreated={c => setCustomer(c)}
         subtotal={subtotal}
         currencySymbol={settings.currency_symbol ?? 'Rs'}
         onComplete={completeSale}

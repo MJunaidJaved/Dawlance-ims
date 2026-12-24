@@ -393,25 +393,30 @@ try {
   }));
   app.get('/api/installments/templates', asyncRoute(async (_r: Request, res: Response) => {
     const rows = await driver.all<Record<string, unknown>>(
-      `SELECT id, name, installments_count, pricing_method, markup_value,
-              advance_type, advance_value, guarantors_required
+      `SELECT id, name, sale_type, pricing_method, markup_value, installments_count, frequency, advance_type, advance_value,
+              guarantors_required, credit_days
        FROM plan_templates
        WHERE is_active = 1 AND deleted_at IS NULL
-       ORDER BY name`,
+       ORDER BY sale_type, installments_count`,
     );
     res.json({ data: rows });
   }));
   // Dashboard lists (same queries the desktop uses) and report reads: cached when Redis is enabled.
   app.use('/api/dashboard', guard.require('report.read'), cachedGet(readCache, CACHE_TTL_SECONDS), dashboardRoutes(analyticsCtrl));
-  app.get('/api/customers', asyncRoute(async (_r: Request, res: Response) => {
+  app.get('/api/customers', asyncRoute(async (req: Request, res: Response) => {
+    // `q` is the sale screen's search box: name, phone or customer code. No `q` = the full customer list.
+    const q = typeof req.query['q'] === 'string' ? req.query['q'].trim().slice(0, 60) : '';
+    const like = `%${q.replace(/[%_\\]/g, m => `\\${m}`)}%`;
     const rows = await driver.all<Record<string, unknown>>(
-      `SELECT c.id, c.customer_code, c.full_name, c.phone, c.cnic,
-              c.address, c.status, c.credit_limit, c.created_at,
+      `SELECT c.id, c.customer_code, c.full_name, c.phone, c.cnic, c.address, c.status, c.credit_limit, c.created_at,
               COALESCE(b.balance, 0) AS balance
        FROM customers c
        LEFT JOIN v_customer_balance b ON b.customer_id = c.id
        WHERE c.deleted_at IS NULL
-       ORDER BY c.full_name`,
+         ${q ? `AND (LOWER(c.full_name) LIKE LOWER(?) ESCAPE '\\' OR c.phone LIKE ? ESCAPE '\\' OR LOWER(c.customer_code) LIKE LOWER(?) ESCAPE '\\')` : ''}
+       ORDER BY c.full_name
+       LIMIT 500`,
+      q ? [like, like, like] : [],
     );
     res.json({ data: rows });
   }));

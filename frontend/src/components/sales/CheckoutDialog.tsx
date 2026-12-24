@@ -1,5 +1,11 @@
-import { paisa, parseRupeesToPaisa, subMoney } from '@dawlance/shared';
+import { addDays, addMoney, applyBps, bps, divMoney, paisa, paisaToDecimal, parseRupeesToPaisa, subMoney } from '@dawlance/shared';
 import { useState, useEffect } from 'react';
+import { Spinner } from '@/components/base/Spinner.js';
+import { useQuery } from '@/hooks/useQuery.js';
+import { useApi } from '@/hooks/useApi.js';
+import { useToast } from '@/hooks/useToast.js';
+import { localToday } from '@/utils/format.js';
+import { QuickCustomerModal } from './QuickCustomerModal.js';
 import styles from './CheckoutDialog.module.css';
 
 export interface InvoiceItem {
@@ -24,10 +30,37 @@ export interface Customer {
 export interface PlanTemplate {
   id: string;
   name: string;
-  duration_months: number;
-  markup_bps: number;
-  min_advance_bps: number;
-  requires_guarantor: boolean;
+  sale_type: string;
+  pricing_method: string;
+  markup_value: number;
+  installments_count: number | null;
+  advance_type: string;
+  advance_value: number;
+  guarantors_required: number;
+  credit_days: number | null;
+}
+
+/** The smallest advance a plan asks for, in paisa (0 when it asks for none). */
+export function planMinAdvance(plan: PlanTemplate, subtotal: number): number {
+  if (plan.advance_type === 'percent') return applyBps(paisa(subtotal), bps(plan.advance_value));
+  if (plan.advance_type === 'fixed') return plan.advance_value;
+  return 0;
+}
+
+/**
+ * What the customer will roughly pay, shown before the sale is saved. The server calculates the real figures from the
+ * same plan; plans whose markup depends on more than these inputs show no estimate instead of a wrong one.
+ */
+export function planEstimate(plan: PlanTemplate, subtotal: number, advance: number): { markup: number; total: number; monthly: number } | null {
+  const remaining = Math.max(0, subMoney(paisa(subtotal), paisa(advance)));
+  const months = plan.installments_count ?? 0;
+  let markup: number;
+  if (plan.pricing_method === 'none') markup = 0;
+  else if (plan.pricing_method === 'markup_total_pct') markup = applyBps(paisa(remaining), bps(plan.markup_value));
+  else if (plan.pricing_method === 'markup_fixed_amount') markup = plan.markup_value;
+  else return null;
+  const total = addMoney(paisa(remaining), paisa(markup));
+  return { markup, total, monthly: months > 0 ? divMoney(paisa(total), months) : 0 };
 }
 
 export type SaleMode = 'cash' | 'credit' | 'installment';
@@ -49,12 +82,16 @@ interface Props {
   open: boolean;
   onClose: () => void;
   items: InvoiceItem[];
-  customers: Customer[];
   planTemplates: PlanTemplate[];
+  /** Days until a credit sale is due, from the credit plan (30 when there is none). */
+  creditDays: number;
   selectedCustomer: Customer | null;
   subtotal: number;
   currencySymbol: string;
-  onComplete: (payload: CompletePayload) => void;
+  /** Resolves when the sale is saved (or has failed); the dialog shows progress until then. */
+  onComplete: (payload: CompletePayload) => Promise<void>;
+  /** A customer added from inside the sale: the invoice keeps them selected. */
+  onCustomerCreated: (c: Customer) => void;
 }
 
 const PAYMENT_METHODS = ['cash', 'bank_card', 'bank'] as const;
@@ -132,10 +169,13 @@ function CashForm({ subtotal, currencySymbol, onChange }: {
 }
 
 /* ── Credit Form ── */
-function CreditForm({ subtotal, customers, selectedCustomer, onChange }: {
+function CreditForm({ subtotal, customers, selectedCustomer, justCreated, onNewCustomer, defaultDueDate, onChange }: {
   subtotal: number;
   customers: Customer[];
   selectedCustomer: Customer | null;
+  justCreated: Customer | null;
+  onNewCustomer: () => void;
+  defaultDueDate: string;
   onChange: (v: {
     customerId: string; advanceAmount: number; method: string;
     txRef: string; dueDate: string; valid: boolean;
@@ -145,14 +185,15 @@ function CreditForm({ subtotal, customers, selectedCustomer, onChange }: {
   const [search, setSearch] = useState('');
   const [advance, setAdvance] = useState('0');
   const [txRef, setTxRef] = useState('');
-  const [dueDate, setDueDate] = useState(() => {
-    const d = new Date(); d.setDate(d.getDate() + 30);
-    return d.toISOString().slice(0, 10);
-  });
+  const [dueDate, setDueDate] = useState(defaultDueDate);
 
-  const advNum = Math.max(0, Number(advance) * 100);
-  const remaining = subtotal - advNum;
-  const valid = !!customer && (advance === '0' || Number(advance) >= 0);
+  useEffect(() => { if (justCreated) { setCustomer(justCreated); setSearch(''); } }, [justCreated]);
+
+  // typed rupees -> exact paisa; an empty box means no advance
+  const advParsed = advance.trim() === '' ? 0 : parseRupeesToPaisa(advance);
+  const advNum = advParsed ?? 0;
+  const remaining = subMoney(paisa(subtotal), paisa(advNum));
+  const valid = !!customer && advParsed !== null && advNum <= subtotal;
 
   useEffect(() => {
     onChange({ customerId: customer?.id ?? '', advanceAmount: advNum, method: 'cash', txRef, dueDate, valid });
@@ -186,6 +227,7 @@ function CreditForm({ subtotal, customers, selectedCustomer, onChange }: {
           <>
             <input className={styles.fieldInput} placeholder="Search customer..."
               value={search} onChange={e => setSearch(e.target.value)} autoFocus />
+            <button type="button" className={styles.newCustomerBtn} onClick={onNewCustomer}>+ New customer</button>
             {search && (
               <div className={styles.customerDropdown}>
                 {filtered.length === 0
@@ -210,8 +252,10 @@ function CreditForm({ subtotal, customers, selectedCustomer, onChange }: {
       {/* Advance */}
       <div className={styles.fieldGroup}>
         <label className={styles.fieldLabel}>Advance Payment — پیشگی (optional)</label>
-        <input className={styles.fieldInput} type="number" min={0}
+        <input className={styles.fieldInput} inputMode="decimal"
           value={advance} onChange={e => setAdvance(e.target.value)} />
+        {advParsed === null && <div className={styles.balanceWarn}>Enter the advance in rupees, like 5000</div>}
+        {advNum > subtotal && <div className={styles.balanceWarn}>The advance is more than the total</div>}
         {advNum > 0 && (
           <div className={styles.breakdownBox}>
             <div className={styles.breakdownRow}>
@@ -242,12 +286,15 @@ function CreditForm({ subtotal, customers, selectedCustomer, onChange }: {
 }
 
 /* ── Installment Form ── */
-function InstallmentForm({ subtotal, currencySymbol, customers, selectedCustomer, planTemplates, onChange }: {
+function InstallmentForm({ subtotal, currencySymbol, customers, selectedCustomer, justCreated, onNewCustomer, planTemplates, onAddStandardPlans, onChange }: {
   subtotal: number;
   currencySymbol: string;
   customers: Customer[];
   selectedCustomer: Customer | null;
+  justCreated: Customer | null;
+  onNewCustomer: () => void;
   planTemplates: PlanTemplate[];
+  onAddStandardPlans: () => void;
   onChange: (v: {
     customerId: string; planTemplateId: string; advanceAmount: number;
     method: string; txRef: string;
@@ -256,30 +303,34 @@ function InstallmentForm({ subtotal, currencySymbol, customers, selectedCustomer
 }) {
   const [customer, setCustomer] = useState<Customer | null>(selectedCustomer);
   const [search, setSearch] = useState('');
-  const [plan, setPlan] = useState<PlanTemplate | null>(null);
+  // The first plan is pre-selected so a sale is one tap from ready; change it from the list.
+  const [planId, setPlanId] = useState(planTemplates[0]?.id ?? '');
+  const plan = planTemplates.find(p => p.id === planId) ?? null;
   const [advance, setAdvance] = useState('0');
   const [guarantorName, setGuarantorName] = useState('');
   const [guarantorPhone, setGuarantorPhone] = useState('');
 
-  const advNum = Math.max(0, Number(advance) * 100);
-  const remaining = subtotal - advNum;
-  const markupPaisa = plan ? Math.round(remaining * plan.markup_bps / 10000) : 0;
-  const totalWithMarkup = remaining + markupPaisa;
-  const months = plan?.duration_months ?? 0;
-  const monthly = months > 0 ? Math.ceil(totalWithMarkup / months) : 0;
-  const valid = !!customer && !!plan && (!plan.requires_guarantor || guarantorName.trim().length > 0);
+  useEffect(() => { if (justCreated) { setCustomer(justCreated); setSearch(''); } }, [justCreated]);
+  useEffect(() => { if (!plan && planTemplates[0]) setPlanId(planTemplates[0].id); }, [planTemplates]);
 
+  const advParsed = advance.trim() === '' ? 0 : parseRupeesToPaisa(advance);
+  const advNum = advParsed ?? 0;
+  const minAdvance = plan ? planMinAdvance(plan, subtotal) : 0;
+  const estimate = plan ? planEstimate(plan, subtotal, advNum) : null;
+  const months = plan?.installments_count ?? 0;
+  const needsGuarantor = (plan?.guarantors_required ?? 0) > 0;
+  const advanceOk = advParsed !== null && advNum <= subtotal && advNum >= minAdvance;
+  const valid = !!customer && !!plan && advanceOk && (!needsGuarantor || guarantorName.trim().length > 0);
+
+  // choosing a plan fills in the advance that plan asks for
   useEffect(() => {
-    if (plan) {
-      const minAdv = Math.round(subtotal * plan.min_advance_bps / 1000000);
-      setAdvance(String(Math.round(minAdv / 100)));
-    }
-  }, [plan, subtotal]);
+    if (plan) setAdvance(paisaToDecimal(planMinAdvance(plan, subtotal)).replace(/\.00$/, ''));
+  }, [planId, subtotal]);
 
   useEffect(() => {
     onChange({ customerId: customer?.id ?? '', planTemplateId: plan?.id ?? '',
       advanceAmount: advNum, method: 'cash', txRef: '', guarantorName, guarantorPhone, valid });
-  }, [customer, plan, advance, guarantorName, guarantorPhone]);
+  }, [customer, planId, advance, guarantorName, guarantorPhone, subtotal]);
 
   const filtered = customers.filter(c => !search ||
     c.full_name.toLowerCase().includes(search.toLowerCase()) ||
@@ -302,6 +353,7 @@ function InstallmentForm({ subtotal, currencySymbol, customers, selectedCustomer
           <>
             <input className={styles.fieldInput} placeholder="Search customer..."
               value={search} onChange={e => setSearch(e.target.value)} autoFocus />
+            <button type="button" className={styles.newCustomerBtn} onClick={onNewCustomer}>+ New customer</button>
             {search && (
               <div className={styles.customerDropdown}>
                 {filtered.length === 0
@@ -323,40 +375,47 @@ function InstallmentForm({ subtotal, currencySymbol, customers, selectedCustomer
       {/* Plan */}
       <div className={styles.fieldGroup}>
         <label className={styles.fieldLabel}>Installment Plan — قسط</label>
-        <select className={styles.fieldInput} value={plan?.id ?? ''}
-          onChange={e => setPlan(planTemplates.find(p => p.id === e.target.value) ?? null)}>
-          <option value="">Select plan...</option>
-          {planTemplates.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        {planTemplates.length === 0 ? (
+          <div className={styles.balanceWarn}>
+            There are no installment plans yet.{' '}
+            <button type="button" className={styles.newCustomerBtn} onClick={onAddStandardPlans}>Add standard plans (3, 6, 12 months)</button>
+          </div>
+        ) : (
+          <select className={styles.fieldInput} value={planId} onChange={e => setPlanId(e.target.value)}>
+            {planTemplates.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        )}
       </div>
 
       {/* Down payment */}
       <div className={styles.fieldGroup}>
         <label className={styles.fieldLabel}>Down Payment — پیشگی ({currencySymbol})</label>
-        <input className={styles.fieldInput} type="number" min={0}
+        <input className={styles.fieldInput} inputMode="decimal"
           value={advance} onChange={e => setAdvance(e.target.value)} />
+        {advParsed === null && <div className={styles.balanceWarn}>Enter the advance in rupees, like 5000</div>}
+        {advParsed !== null && advNum < minAdvance && <div className={styles.balanceWarn}>This plan needs at least {formatRs(minAdvance)} down</div>}
+        {advNum > subtotal && <div className={styles.balanceWarn}>The advance is more than the total</div>}
       </div>
 
       {/* Calc table */}
-      {plan && (
+      {plan && estimate && (
         <div className={styles.calcBox}>
           <div className={styles.calcRow}><span>Product Total</span><span>{formatRs(subtotal)}</span></div>
           <div className={styles.calcRow}><span>Down Payment</span><span>– {formatRs(advNum)}</span></div>
-          <div className={styles.calcRow}><span>Remaining</span><span>{formatRs(Math.max(0, remaining))}</span></div>
-          {markupPaisa > 0 && (
-            <div className={styles.calcRow}><span>Markup ({plan.markup_bps / 100}%)</span><span>+ {formatRs(markupPaisa)}</span></div>
+          {estimate.markup > 0 && (
+            <div className={styles.calcRow}><span>Markup</span><span>+ {formatRs(estimate.markup)}</span></div>
           )}
           <div className={`${styles.calcRow} ${styles.calcTotal}`}>
-            <span>Total with Markup</span><span>{formatRs(totalWithMarkup)}</span>
+            <span>To pay in installments</span><span>{formatRs(estimate.total)}</span>
           </div>
           <div className={`${styles.calcRow} ${styles.calcMonthly}`}>
-            <span>Monthly Installment — ماہانہ قسط</span><span>{formatRs(monthly)} × {months}</span>
+            <span>Monthly Installment (about) — ماہانہ قسط</span><span>{formatRs(estimate.monthly)} × {months}</span>
           </div>
         </div>
       )}
 
       {/* Guarantor */}
-      {plan?.requires_guarantor && (
+      {needsGuarantor && (
         <div className={styles.fieldGroup}>
           <label className={styles.fieldLabel}>Guarantor — ضامن (required)</label>
           <input className={styles.fieldInput} type="text" placeholder="Full name"
@@ -372,14 +431,28 @@ function InstallmentForm({ subtotal, currencySymbol, customers, selectedCustomer
 
 /* ── Main CheckoutDialog ── */
 export function CheckoutDialog({
-  open, onClose, items, customers, planTemplates, selectedCustomer,
-  subtotal, currencySymbol, onComplete,
+  open, onClose, items, planTemplates, creditDays, selectedCustomer,
+  subtotal, currencySymbol, onComplete, onCustomerCreated,
 }: Props) {
+  const api = useApi();
+  const { addToast } = useToast();
   const [mode, setMode] = useState<SaleMode>('cash');
+  // true from the moment "Complete" is pressed until the server has answered: shows progress and blocks a second press
+  const [busy, setBusy] = useState(false);
+  const [newCustomerOpen, setNewCustomerOpen] = useState(false);
+  const [justCreated, setJustCreated] = useState<Customer | null>(null);
 
   const [cashPayload, setCashPayload] = useState<{ method: string; tendered: number; txRef: string; valid: boolean } | null>(null);
   const [creditPayload, setCreditPayload] = useState<{ customerId: string; advanceAmount: number; method: string; txRef: string; dueDate: string; valid: boolean } | null>(null);
   const [installPayload, setInstallPayload] = useState<{ customerId: string; planTemplateId: string; advanceAmount: number; method: string; txRef: string; guarantorName: string; guarantorPhone: string; valid: boolean } | null>(null);
+
+  // Every customer, so credit and installment sales can pick anyone (not just whoever was chosen on the invoice).
+  const { data: allCustomers } = useQuery<Customer[]>(open ? '/api/customers' : null);
+  const customers = (() => {
+    const list = Array.isArray(allCustomers) ? allCustomers : [];
+    const extra = [selectedCustomer, justCreated].filter((c): c is Customer => !!c && !list.some(x => x.id === c.id));
+    return [...extra, ...list];
+  })();
 
   if (!open) return null;
 
@@ -388,25 +461,39 @@ export function CheckoutDialog({
     mode === 'credit' ? (creditPayload?.valid ?? false) :
     (installPayload?.valid ?? false);
 
-  function handleComplete() {
+  async function handleComplete() {
+    if (busy) return;
+    let payload: CompletePayload | null = null;
     if (mode === 'cash' && cashPayload) {
-      onComplete({ saleType: 'cash', paymentMethod: cashPayload.method, amountTendered: cashPayload.tendered, transactionRef: cashPayload.txRef });
+      payload = { saleType: 'cash', paymentMethod: cashPayload.method, amountTendered: cashPayload.tendered, transactionRef: cashPayload.txRef };
     } else if (mode === 'credit' && creditPayload) {
-      onComplete({ saleType: 'credit', paymentMethod: creditPayload.method, amountTendered: creditPayload.advanceAmount, transactionRef: creditPayload.txRef, customerId: creditPayload.customerId, dueDate: creditPayload.dueDate });
+      payload = { saleType: 'credit', paymentMethod: creditPayload.method, amountTendered: creditPayload.advanceAmount, transactionRef: creditPayload.txRef, customerId: creditPayload.customerId, dueDate: creditPayload.dueDate };
     } else if (mode === 'installment' && installPayload) {
-      onComplete({ saleType: 'installment', paymentMethod: installPayload.method, amountTendered: installPayload.advanceAmount, transactionRef: installPayload.txRef, customerId: installPayload.customerId, planTemplateId: installPayload.planTemplateId, advanceAmount: installPayload.advanceAmount, guarantorName: installPayload.guarantorName, guarantorPhone: installPayload.guarantorPhone });
+      payload = { saleType: 'installment', paymentMethod: installPayload.method, amountTendered: installPayload.advanceAmount, transactionRef: installPayload.txRef, customerId: installPayload.customerId, planTemplateId: installPayload.planTemplateId, advanceAmount: installPayload.advanceAmount, guarantorName: installPayload.guarantorName, guarantorPhone: installPayload.guarantorPhone };
     }
+    if (!payload) return;
+    setBusy(true);
+    try { await onComplete(payload); } finally { setBusy(false); }
+  }
+
+  async function addStandardPlans() {
+    try {
+      const r = await api.post<{ created: number }>('/api/plan-templates/defaults');
+      addToast('success', r.created > 0 ? 'Standard plans added' : 'The standard plans are already there');
+    } catch { /* the api layer shows why */ }
   }
 
   const btnLabel = mode === 'cash' ? 'Complete Cash Sale — نقد' : mode === 'credit' ? 'Create Credit Sale — ادھار' : 'Create Installment Plan — قسط';
+  const installmentPlans = planTemplates.filter(p => p.sale_type === 'installment');
+  const defaultDueDate = addDays(localToday(), creditDays);
 
   return (
-    <div className={styles.backdrop} onClick={onClose}>
+    <div className={styles.backdrop} onClick={() => { if (!busy) onClose(); }}>
       <div className={styles.dialog} onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className={styles.header}>
           <span>Checkout — رسید</span>
-          <button className={styles.headerClose} onClick={onClose}>×</button>
+          <button className={styles.headerClose} onClick={onClose} disabled={busy}>×</button>
         </div>
 
         <div className={styles.body}>
@@ -428,7 +515,7 @@ export function CheckoutDialog({
           <div className={styles.modeGrid}>
             <button
               className={`${styles.modeCard} ${mode === 'cash' ? styles.modeCardActive : ''}`}
-              onClick={() => setMode('cash')}
+              onClick={() => setMode('cash')} disabled={busy}
             >
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M2 10h20"/><circle cx="12" cy="14" r="2"/></svg>
               <div className={styles.modeLabel}>Cash Sale</div>
@@ -436,7 +523,7 @@ export function CheckoutDialog({
             </button>
             <button
               className={`${styles.modeCard} ${mode === 'credit' ? styles.modeCardActiveCr : ''}`}
-              onClick={() => setMode('credit')}
+              onClick={() => setMode('credit')} disabled={busy}
             >
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M9 11a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/><path d="M17.5 17.5A9 9 0 1 1 6.5 6.5"/><path d="m20 4-6 6"/></svg>
               <div className={styles.modeLabel}>Credit</div>
@@ -444,7 +531,7 @@ export function CheckoutDialog({
             </button>
             <button
               className={`${styles.modeCard} ${mode === 'installment' ? styles.modeCardActiveIn : ''}`}
-              onClick={() => setMode('installment')}
+              onClick={() => setMode('installment')} disabled={busy}
             >
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
               <div className={styles.modeLabel}>Installment</div>
@@ -459,27 +546,44 @@ export function CheckoutDialog({
           {mode === 'credit' && (
             <CreditForm subtotal={subtotal}
               customers={customers} selectedCustomer={selectedCustomer}
+              justCreated={justCreated} onNewCustomer={() => setNewCustomerOpen(true)} defaultDueDate={defaultDueDate}
               onChange={setCreditPayload} />
           )}
           {mode === 'installment' && (
             <InstallmentForm subtotal={subtotal} currencySymbol={currencySymbol}
               customers={customers} selectedCustomer={selectedCustomer}
-              planTemplates={planTemplates} onChange={setInstallPayload} />
+              justCreated={justCreated} onNewCustomer={() => setNewCustomerOpen(true)}
+              planTemplates={installmentPlans} onAddStandardPlans={addStandardPlans} onChange={setInstallPayload} />
           )}
         </div>
 
         {/* Footer */}
         <div className={styles.footer}>
-          <button className={styles.cancelBtn} onClick={onClose}>Cancel</button>
+          <button className={styles.cancelBtn} onClick={onClose} disabled={busy}>Cancel</button>
           <button
             className={`${styles.completeBtn} ${mode === 'credit' ? styles.completeBtnCr : mode === 'installment' ? styles.completeBtnIn : ''}`}
-            disabled={!canComplete}
+            disabled={!canComplete || busy}
             onClick={handleComplete}
           >
-            {btnLabel}
+            {busy ? <span className={styles.btnBusy}><Spinner size="sm" /> Processing…</span> : btnLabel}
           </button>
         </div>
+
+        {/* While the sale is being saved: obvious progress, nothing underneath can be pressed */}
+        {busy && (
+          <div className={styles.processing} role="status" aria-live="polite">
+            <Spinner size="lg" />
+            <div className={styles.processingTitle}>Processing sale…</div>
+            <div className={styles.processingSub}>Please wait, do not close this window</div>
+          </div>
+        )}
       </div>
+
+      <QuickCustomerModal
+        open={newCustomerOpen}
+        onClose={() => setNewCustomerOpen(false)}
+        onCreated={c => { setJustCreated(c); setNewCustomerOpen(false); onCustomerCreated(c); }}
+      />
     </div>
   );
 }

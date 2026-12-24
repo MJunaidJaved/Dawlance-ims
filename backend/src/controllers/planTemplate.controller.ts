@@ -22,4 +22,8 @@ export class PlanTemplateController {
   list = (_req: Request, res: Response): void => {
     res.status(200).json({ data: this.service.listActive() });
   };
+
+  ensureDefaults = (req: Request, res: Response): void => {
+    res.status(201).json({ data: this.service.ensureDefaults(req.actor!) });
+  };
 }

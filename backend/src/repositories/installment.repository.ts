@@ -63,9 +63,9 @@ export class InstallmentRepository extends BaseRepository<InstallmentPlanRow> {
   listTemplates(): PlanTemplateRow[] {
     return this.stmt(
       `SELECT id, name, sale_type, pricing_method, markup_value,
-              installments_count, frequency, advance_value, advance_type, is_active
+              installments_count, frequency, advance_value, advance_type, guarantors_required, credit_days, is_active
        FROM plan_templates
-       WHERE is_active = 1
+       WHERE is_active = 1 AND deleted_at IS NULL
        ORDER BY sale_type, installments_count`,
     ).all() as PlanTemplateRow[];
   }
@@ -97,7 +97,7 @@ export class InstallmentRepository extends BaseRepository<InstallmentPlanRow> {
 export interface PlanTemplateRow {
   id: string; name: string; sale_type: string; pricing_method: string;
   markup_value: number; installments_count: number | null; frequency: string;
-  advance_value: number; advance_type: string; is_active: number;
+  advance_value: number; advance_type: string; guarantors_required: number; credit_days: number | null; is_active: number;
 }
 
 export interface PlanListRow {

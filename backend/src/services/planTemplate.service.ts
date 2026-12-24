@@ -4,6 +4,7 @@ import type { UnitOfWork } from '../db/transaction.js';
 import type { IdGenerator } from '../utils/id.js';
 import type { Clock } from '../utils/dates.js';
 import type { Actor } from '../types/express.js';
+import { DEFAULT_PLANS, defaultPlanId } from '../data/default-plans.js';
 import { NotFoundError } from '../utils/AppError.js';
 
 interface CreatePlanTemplateInput {
@@ -156,5 +157,28 @@ export class PlanTemplateService {
       none: 'none',
     };
     return map[method] ?? method;
+  }
+
+  /** Adds the standard starting plans that are missing. Safe to run any number of times; never touches existing ones. */
+  ensureDefaults(actor: Actor): { created: number } {
+    const now = this.clock.nowIso();
+    let created = 0;
+    this.uow.run(() => {
+      for (const d of DEFAULT_PLANS) {
+        const id = defaultPlanId(d.key);
+        if (this.repo.exists(id)) continue;
+        this.repo.insert({
+          id, name: d.name, sale_type: d.saleType, pricing_method: 'none', markup_value: 0, markup_on: 'after_advance',
+          installments_count: d.installments, frequency: 'monthly', rounding_unit: 10000, rounding_remainder_to: 'last',
+          advance_type: 'none', advance_value: 0, advance_is_minimum: 1, guarantors_required: 0, required_documents: '[]',
+          late_fee_type: 'none', late_fee_value: 0, late_fee_max: null, grace_days: 0, default_after_missed: null,
+          early_settle_type: 'none', early_settle_value: 0, credit_days: d.creditDays, salesperson_can_edit: 0, is_active: 1,
+          created_by: actor.userId, created_at: now, updated_at: now, deleted_at: null,
+        });
+        this.audit.write({ tableName: 'plan_templates', recordId: id, action: 'insert', newValues: { name: d.name, standard: true }, userId: actor.userId, deviceId: actor.deviceId });
+        created += 1;
+      }
+    });
+    return { created };
   }
 }

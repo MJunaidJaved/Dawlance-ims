@@ -7,6 +7,7 @@ export function planTemplateRoutes(ctrl: PlanTemplateController, guard: Permissi
   r.get('/', guard.require('plan_template.manage'), ctrl.list);
   r.post('/', guard.require('plan_template.manage'), ctrl.create);
   r.put('/:id', guard.require('plan_template.manage'), ctrl.update);
+  r.post('/defaults', guard.require('plan_template.manage'), ctrl.ensureDefaults);
   r.get('/:id', guard.require('plan_template.manage'), ctrl.findById);
   return r;
 }
