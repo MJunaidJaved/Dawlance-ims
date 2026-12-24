@@ -12,6 +12,9 @@ const schema = z.object({
   // 'postgres' => website deploy, talks to Supabase directly, no sync needed.
   DB_DRIVER: z.enum(['sqlite', 'postgres']).default('sqlite'),
   DATABASE_URL: z.string().optional(),
+  // Branch-PC sync. Leave both unset to run fully offline; Sync Status then reports "not configured".
+  CLOUD_URL: z.string().url().optional(),
+  DEVICE_TOKEN: z.string().min(1).optional(),
   JWT_SECRET: z.string().default('change-me-before-production'),
 }).refine(
   (cfg) => cfg.DB_DRIVER !== 'postgres' || cfg.JWT_SECRET !== 'change-me-before-production',

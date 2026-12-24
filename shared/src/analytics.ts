@@ -250,3 +250,13 @@ export function sumPaisa(values: readonly number[]): number {
   for (const v of values) total += v;
   return total;
 }
+
+/**
+ * Parse text typed by a person ("1500", "1,500.5") into integer paisa without floats.
+ * Returns null for anything that is not a plain non-negative rupee amount with at most 2 decimals.
+ */
+export function parseRupeesToPaisa(text: string): number | null {
+  const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text.replace(/,/g, '').trim());
+  if (!m) return null;
+  return Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || '0');
+}

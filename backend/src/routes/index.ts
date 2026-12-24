@@ -59,6 +59,8 @@ import { dashboardRoutes } from './dashboard.routes.js';
 import { analyticsRoutes } from './analytics.routes.js';
 import { expenseRoutes } from './expense.routes.js';
 import { backupRoutes } from './backup.routes.js';
+import { syncRoutes } from './sync.routes.js';
+import type { SyncController } from '../controllers/sync.controller.js';
 import type { BackupController } from '../controllers/backup.controller.js';
 import type { ExpenseController } from '../controllers/expense.controller.js';
 import type { AnalyticsController } from '../controllers/analytics.controller.js';
@@ -95,6 +97,7 @@ export interface RoutesDeps {
   readonly analyticsCtrl: AnalyticsController;
   readonly expenseCtrl: ExpenseController;
   readonly backupCtrl?: BackupController | undefined;
+  readonly syncCtrl?: SyncController | undefined;
   readonly guard: PermissionGuard;
   readonly authMiddleware: RequestHandler;
 }
@@ -135,6 +138,7 @@ export function buildRoutes(deps: RoutesDeps): Router {
   api.use('/analytics', analyticsRoutes(deps.analyticsCtrl, deps.guard));
   api.use('/expenses', expenseRoutes(deps.expenseCtrl, deps.guard));
   if (deps.backupCtrl) api.use('/backups', backupRoutes(deps.backupCtrl, deps.guard));
+  if (deps.syncCtrl) api.use('/sync', syncRoutes(deps.syncCtrl, deps.guard));
 
   return api;
 }

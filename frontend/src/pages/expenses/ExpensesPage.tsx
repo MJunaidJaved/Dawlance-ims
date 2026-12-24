@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { paisaToDecimal, sumPaisa } from '@dawlance/shared';
+import { paisaToDecimal, parseRupeesToPaisa, sumPaisa } from '@dawlance/shared';
 import { FormLayout } from '@/components/shell/PageLayout.js';
 import { ReportFilterBar } from '@/components/data/ReportFilterBar.js';
 import { ReportTable, type ReportColumn } from '@/components/data/ReportTable.js';
@@ -27,14 +27,6 @@ interface ExpenseReport { rows: Expense[]; by_category: Array<{ category: string
 /** Suggestions only — any category text is accepted. */
 const SUGGESTED = ['Rent', 'Electricity', 'Salaries', 'Transport', 'Fuel', 'Repairs', 'Marketing', 'Refreshments', 'Other'];
 
-/** "1234.50" -> 123450 paisa without floats. Returns null if not a valid positive amount. */
-function rupeesToPaisa(text: string): number | null {
-  const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text.trim());
-  if (!m) return null;
-  const paisa = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || '0');
-  return paisa > 0 ? paisa : null;
-}
-
 export function ExpensesPage() {
   const api = useApi();
   const { addToast } = useToast();
@@ -53,8 +45,8 @@ export function ExpensesPage() {
   const cash = sumPaisa(live.filter(r => r.paid_from_cash).map(r => r.amount));
 
   async function save() {
-    const amount = rupeesToPaisa(form.amount);
-    if (amount === null) { addToast('error', 'Enter a valid amount, like 1500 or 1500.50'); return; }
+    const amount = parseRupeesToPaisa(form.amount);
+    if (amount === null || amount === 0) { addToast('error', 'Enter a valid amount, like 1500 or 1500.50'); return; }
     if (!form.category.trim()) { addToast('error', 'Choose or type a category'); return; }
     setBusy(true);
     try {

@@ -96,6 +96,8 @@ export interface AuditRow {
   user_id: string | null; user_name: string | null; created_at: string;
 }
 
+export interface CashPosition { cash_in: number; expenses_cash: number; supplier_cash: number; refunds_cash: number }
+
 export interface PendingPaymentRow {
   id: string; receipt_no: string; method: string; amount: number; received_at: string;
   transaction_ref: string | null; customer_name: string | null;
@@ -561,5 +563,23 @@ export class AnalyticsRepository {
       [branchId],
     );
     return coerce(row ?? { units: 0, value: 0 }, ['units', 'value']);
+  }
+
+  /** Physical cash movement for one business date: verified cash received vs cash that left the drawer. */
+  async cashPosition(branchId: string, date: string): Promise<CashPosition> {
+    const one = async (sql: string): Promise<number> =>
+      num((await this.driver.get<{ v: number }>(sql, [branchId, date]))?.v);
+    const [cashIn, expenses, supplier, refunds] = await Promise.all([
+      one(`SELECT COALESCE(SUM(ep.amount), 0) AS v FROM v_effective_payments ep
+           WHERE ep.branch_id = ? AND SUBSTR(ep.received_at, 1, 10) = ? AND ep.method = 'cash' AND ep.is_opening_balance = 0`),
+      one(`SELECT COALESCE(SUM(amount), 0) AS v FROM expenses
+           WHERE branch_id = ? AND expense_date = ? AND paid_from_cash = 1 AND voided_at IS NULL`),
+      one(`SELECT COALESCE(SUM(amount), 0) AS v FROM supplier_payments
+           WHERE branch_id = ? AND paid_on = ? AND method = 'cash'
+             AND NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'supplier_payment' AND rv.ref_id = supplier_payments.id)`),
+      one(`SELECT COALESCE(SUM(sr.refund_amount), 0) AS v FROM sale_returns sr JOIN sales s ON s.id = sr.sale_id
+           WHERE s.branch_id = ? AND sr.return_date = ? AND sr.refund_method = 'cash'`),
+    ]);
+    return { cash_in: cashIn, expenses_cash: expenses, supplier_cash: supplier, refunds_cash: refunds };
   }
 }

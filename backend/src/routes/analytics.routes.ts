@@ -19,6 +19,7 @@ export function analyticsRoutes(ctrl: AnalyticsController, guard: PermissionGuar
   r.get('/supplier-payables', read, asyncRoute(ctrl.supplierPayables));
   r.get('/closing-history', read, asyncRoute(ctrl.closingHistory));
   r.get('/sale-returns', read, asyncRoute(ctrl.saleReturns));
+  r.get('/cash-position', guard.require('closing.create'), asyncRoute(ctrl.cashPosition));
   r.get('/audit-log', read, asyncRoute(ctrl.auditLog));
   return r;
 }

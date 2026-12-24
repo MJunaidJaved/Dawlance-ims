@@ -89,4 +89,9 @@ export class AnalyticsController {
     const table = typeof t === 'string' && /^[a-z_]{1,40}$/.test(t) ? t : undefined;
     res.json({ data: await this.service.auditLog(from, to, table, parseLimit(req.query['limit'], 200, 1000), parseOffset(req.query['offset'])) });
   };
+
+  cashPosition = async (req: Request, res: Response): Promise<void> => {
+    const { from } = parseRange(req.query['date'], req.query['date'], this.service.today());
+    res.json({ data: await this.service.cashPosition(req.actor!.branchId, from) });
+  };
 }

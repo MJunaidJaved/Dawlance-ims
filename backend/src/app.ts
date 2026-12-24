@@ -51,6 +51,10 @@ import { ExpenseRepository } from './repositories/expense.repository.js';
 import { ExpenseService } from './services/expense.service.js';
 import { ExpenseController } from './controllers/expense.controller.js';
 import { BackupController } from './controllers/backup.controller.js';
+import { SyncController } from './controllers/sync.controller.js';
+import { SyncService } from './services/sync.service.js';
+import { SyncRepository } from './repositories/sync.repository.js';
+import type { SyncScheduler } from './sync/scheduler.js';
 import type { BackupService } from './backup/backup.service.js';
 import { AuthService } from './services/auth.service.js';
 import { RoleService } from './services/role.service.js';
@@ -130,6 +134,8 @@ export interface AppDeps {
   readonly jwtSecret?: string | undefined;
   /** Branch-PC (SQLite) only. Omitted on the web deploy, where the cloud database is backed up by its host. */
   readonly backupService?: BackupService | undefined;
+  /** Present only when CLOUD_URL and DEVICE_TOKEN are configured. */
+  readonly syncScheduler?: SyncScheduler | undefined;
 }
 
 export interface AppContext {
@@ -353,6 +359,7 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
     analyticsCtrl,
     expenseCtrl,
     backupCtrl: deps.backupService ? new BackupController(deps.backupService) : undefined,
+    syncCtrl: new SyncController(new SyncService(new SyncRepository(deps.db), deps.syncScheduler ?? null)),
     guard,
     authMiddleware,
   });

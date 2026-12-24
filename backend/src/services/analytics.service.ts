@@ -97,6 +97,10 @@ export class AnalyticsService {
     return this.repo.auditLog(from, to, tableName, limit, offset);
   }
 
+  cashPosition(branchId: string, date: string) {
+    return this.repo.cashPosition(branchId, date);
+  }
+
   today(): string {
     return this.clock.today();
   }

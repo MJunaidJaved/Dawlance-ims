@@ -103,3 +103,25 @@ export function validateBody<O, D extends z.ZodTypeDef, I>(schema: z.ZodType<O, 
 }
 
 import { ValidationError } from '../utils/AppError.js';
+
+export const createSaleReturnSchema = z.object({
+  saleId: uuid,
+  returnDate: isoDate,
+  reason: z.string().trim().min(3, 'Give a reason').max(500),
+  refundAmount: nonNegInt,
+  refundMethod: z.enum(['cash', 'bank', 'jazzcash', 'easypaisa', 'adjust_balance']).optional(),
+  items: z.array(z.object({
+    saleItemId: uuid,
+    quantity: posInt,
+    condition: z.enum(['good', 'damaged']),
+  })).min(1, 'Select at least one item to return'),
+});
+
+export const createClosingSchema = z.object({
+  businessDate: isoDate,
+  openingCash: nonNegInt,
+  systemCashIn: nonNegInt,
+  systemCashOut: nonNegInt,
+  countedCash: nonNegInt,
+  explanation: z.string().trim().max(500).optional(),
+});

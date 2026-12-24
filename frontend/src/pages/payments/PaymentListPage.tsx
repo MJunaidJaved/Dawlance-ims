@@ -1,4 +1,4 @@
-﻿import { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { PageLayout, DetailKV } from '@/components/shell/PageLayout.js';
 import type { TreeGroup } from '@/components/shell/TreeNav.js';
 import { DataTable, type Column, type ContextAction } from '@/components/data/DataTable.js';
@@ -12,6 +12,7 @@ import { formatDate } from '@/utils/format.js';
 import { useApi } from '@/hooks/useApi.js';
 import { useQuery } from '@/hooks/useQuery.js';
 import { useToast } from '@/hooks/useToast.js';
+import { printPaymentReceipt } from '@/components/receipt/printPaymentReceipt.js';
 
 interface Payment {
   id: string; receipt_no: string; customer_name: string | null; method: string;
@@ -76,7 +77,7 @@ export function PaymentListPage() {
 
   const contextActions: ContextAction<Payment>[] = [
     { label: 'Verify', onClick: p => setVerifyId(p.id) },
-    { label: 'Print Receipt', onClick: () => {} },
+    { label: 'Print Receipt', onClick: p => printPaymentReceipt(p) },
   ];
 
   return (
@@ -84,6 +85,7 @@ export function PaymentListPage() {
       <PageLayout
         actions={[
           { label: 'Verify', disabled: !selected || !selected.needs_verification || !!selected.verified, onClick: () => selected && setVerifyId(selected.id) },
+          { label: 'Print Receipt', disabled: !selected, onClick: () => selected && printPaymentReceipt(selected) },
           { label: 'Refresh', onClick: () => refetch() },
         ]}
         treeGroups={TREE}

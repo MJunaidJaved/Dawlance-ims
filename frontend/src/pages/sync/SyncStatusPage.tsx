@@ -1,10 +1,19 @@
-﻿import { FormLayout } from '@/components/shell/PageLayout.js';
+import { FormLayout } from '@/components/shell/PageLayout.js';
 import { Badge } from '@/components/base/Badge.js';
 import { StatCard } from '@/components/data/StatCard.js';
 import { useQuery } from '@/hooks/useQuery.js';
+import { useApi } from '@/hooks/useApi.js';
+import { useToast } from '@/hooks/useToast.js';
+import { usePermission } from '@/hooks/usePermission.js';
+import { useState } from 'react';
+import { formatDateTime } from '@/utils/format.js';
 
 interface SyncStatus {
-  connection: 'online' | 'offline' | 'syncing';
+  connection: 'not_configured' | 'online' | 'offline' | 'syncing';
+  configured: boolean;
+  failing_count: number;
+  last_pull: string | null;
+  last_error: string | null;
   outbox_count: number;
   last_push: string | null;
   conflict_count: number;
@@ -18,25 +27,47 @@ interface SyncConflict {
   status: string;
 }
 
-const STATUS_BADGE: Record<string, 'success' | 'warning' | 'error'> = {
-  online: 'success', offline: 'error', syncing: 'warning',
+const STATUS_BADGE: Record<string, 'success' | 'warning' | 'error' | 'default'> = {
+  online: 'success', offline: 'error', syncing: 'warning', not_configured: 'default',
 };
+const STATUS_LABEL: Record<string, string> = { online: 'Online', offline: 'Offline', syncing: 'Syncing', not_configured: 'Not set up' };
 
 export function SyncStatusPage() {
-  const { data: status } = useQuery<SyncStatus>('/api/sync/status');
-  const { data: conflicts } = useQuery<SyncConflict[]>('/api/sync/conflicts');
+  const api = useApi();
+  const { addToast } = useToast();
+  const canForce = usePermission('setting.write');
+  const [busy, setBusy] = useState(false);
+  const { data: status, refetch: refetchStatus } = useQuery<SyncStatus>('/api/sync/status', 5_000);
+  const { data: conflicts, refetch: refetchConflicts } = useQuery<SyncConflict[]>('/api/sync/conflicts', 5_000);
 
-  const syncStatus = status?.connection ?? 'offline';
+  async function forceSync() {
+    setBusy(true);
+    try { await api.post('/api/sync/force'); addToast('success', 'Sync finished'); refetchStatus(); refetchConflicts(); }
+    catch { /* api layer toasted the reason */ } finally { setBusy(false); }
+  }
+
+  const syncStatus = status?.connection ?? 'not_configured';
   const conflictList = Array.isArray(conflicts) ? conflicts : [];
 
   return (
-    <FormLayout actions={[{ label: 'Force Sync', primary: true, onClick: () => {} }]}>
+    <FormLayout actions={canForce ? [{ label: busy ? 'Syncing…' : 'Force Sync', primary: true, disabled: busy || status?.configured === false, onClick: forceSync }] : []}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '12px' }}>
-        <StatCard label="Connection"     value={<Badge variant={STATUS_BADGE[syncStatus] ?? 'default'}>{syncStatus}</Badge>} />
+        <StatCard label="Connection"     value={<Badge variant={STATUS_BADGE[syncStatus] ?? 'default'}>{STATUS_LABEL[syncStatus] ?? syncStatus}</Badge>} />
         <StatCard label="Outbox Queue"   value={String(status?.outbox_count ?? 0)} accent={status?.outbox_count ? 'warning' : 'success'} />
-        <StatCard label="Last Push"      value={status?.last_push ? status.last_push.slice(0, 10) : '—'} />
+        <StatCard label="Last Push"      value={status?.last_push ? formatDateTime(status.last_push) : '—'} />
         <StatCard label="Open Conflicts" value={String(status?.conflict_count ?? 0)} accent={status?.conflict_count ? 'warning' : 'default'} />
       </div>
+
+      {status?.configured === false && (
+        <div style={{ background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning)', padding: 10, marginBottom: 10, fontSize: 12 }}>
+          Cloud sync is not set up on this PC, so everything is saved locally only. Set <b>CLOUD_URL</b> and <b>DEVICE_TOKEN</b> for the backend to turn it on.
+        </div>
+      )}
+      {status?.last_error && (
+        <div style={{ background: 'var(--color-error-bg)', border: '1px solid var(--color-error)', padding: 10, marginBottom: 10, fontSize: 12 }}>
+          Last sync problem: {status.last_error}
+        </div>
+      )}
 
       {conflictList.length > 0 && (
         <div style={{ background: 'var(--color-white)', border: '1px solid var(--color-gray-200)' }}>

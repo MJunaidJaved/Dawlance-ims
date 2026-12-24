@@ -1,0 +1,43 @@
+import type { SyncRepository } from '../repositories/sync.repository.js';
+import type { SyncScheduler } from '../sync/scheduler.js';
+import { ConflictError } from '../utils/AppError.js';
+
+export type Connection = 'not_configured' | 'online' | 'offline' | 'syncing';
+
+/** Reports sync health and lets the owner trigger a cycle. `scheduler` is null when no cloud is configured. */
+export class SyncService {
+  constructor(
+    private readonly repo: SyncRepository,
+    private readonly scheduler: SyncScheduler | null,
+  ) {}
+
+  status() {
+    const st = this.scheduler?.state;
+    const connection: Connection = !this.scheduler ? 'not_configured'
+      : st?.running ? 'syncing'
+      : st?.lastError ? 'offline'
+      : 'online';
+    return {
+      connection,
+      configured: this.scheduler !== null,
+      outbox_count: this.repo.outboxCount(),
+      failing_count: this.repo.failingOutboxCount(),
+      last_push: this.repo.lastPushAt(),
+      last_pull: this.repo.lastPullAt(),
+      last_error: st?.lastError ?? null,
+      conflict_count: this.repo.openConflictCount(),
+    };
+  }
+
+  conflicts() {
+    return this.repo.openConflicts(200);
+  }
+
+  async forceSync() {
+    if (!this.scheduler) {
+      throw new ConflictError('SYNC_NOT_CONFIGURED', 'Cloud sync is not set up on this PC (CLOUD_URL and DEVICE_TOKEN are missing)');
+    }
+    await this.scheduler.cycle();
+    return this.status();
+  }
+}

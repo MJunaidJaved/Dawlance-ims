@@ -97,3 +97,15 @@ test('sumPaisa adds integers exactly', () => {
   assert.equal(sumPaisa([]), 0);
   assert.equal(sumPaisa([10, 20, -5]), 25);
 });
+
+import { parseRupeesToPaisa } from '../src/analytics.js';
+test('parseRupeesToPaisa is exact and strict', () => {
+  assert.equal(parseRupeesToPaisa('1500'), 150000);
+  assert.equal(parseRupeesToPaisa('1,500.5'), 150050);
+  assert.equal(parseRupeesToPaisa('0.07'), 7);
+  assert.equal(parseRupeesToPaisa('19.99'), 1999);
+  assert.equal(parseRupeesToPaisa(''), null);
+  assert.equal(parseRupeesToPaisa('-5'), null);
+  assert.equal(parseRupeesToPaisa('1.234'), null);
+  assert.equal(parseRupeesToPaisa('abc'), null);
+});

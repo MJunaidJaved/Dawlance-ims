@@ -2,7 +2,7 @@ import { formatMoney } from '@/utils/format.js';
 import styles from './MoneyDisplay.module.css';
 
 type MoneySize = 'sm' | 'md' | 'lg' | 'kpi';
-type MoneyColor = 'default' | 'owed' | 'credit';
+type MoneyColor = 'default' | 'owed' | 'credit' | 'paid';
 
 interface MoneyDisplayProps {
   amount: number;
@@ -12,7 +12,7 @@ interface MoneyDisplayProps {
 
 export function MoneyDisplay({ amount, size = 'md', color = 'default' }: MoneyDisplayProps) {
   const colorClass = color === 'owed' ? styles.negative
-    : color === 'credit' ? styles.credit
+    : (color === 'credit' || color === 'paid') ? styles.credit
     : styles.positive;
 
   const sizeClass = size !== 'md' ? styles[size] : styles.md;

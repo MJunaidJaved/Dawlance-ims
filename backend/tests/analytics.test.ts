@@ -184,6 +184,16 @@ describe('AnalyticsRepository (SQLite)', () => {
     assert.equal(v.value, 7 * 7000000 + 4 * 5000000);
   });
 
+  it('cash position separates cash in from cash that left the drawer', async () => {
+    const run = (sql: string, ...p: unknown[]) => db.prepare(sql).run(...p);
+    run(`INSERT INTO expenses (id, branch_id, expense_date, category, amount, paid_from_cash, created_by, device_id, created_at) VALUES ('e1','b1','2026-12-22','Tea',150000,1,'u1','d1',?), ('e2','b1','2026-12-22','Rent',900000,0,'u1','d1',?)`, NOW, NOW);
+    const cp = await repo.cashPosition('b1', '2026-12-22');
+    assert.equal(cp.cash_in, 300000); // pa4 cash; pa2 bank and pa3 pending are not cash
+    assert.equal(cp.expenses_cash, 150000); // bank-paid rent excluded
+    assert.equal(cp.supplier_cash, 0);
+    assert.equal(cp.refunds_cash, 0);
+  });
+
   it('service overview composes everything', async () => {
     const svc = new AnalyticsService(repo, new ExpenseRepository(new SqliteDriver(db)), new FixedClock(NOW));
     const o = await svc.overview(base);
