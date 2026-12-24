@@ -935,5 +935,5 @@
   .customerName { font-size: 14px; }
   .customerPhone { font-size: 13px; }
 
-  .productGrid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .productGrid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
 }

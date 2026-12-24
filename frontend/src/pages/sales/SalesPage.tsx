@@ -215,7 +215,9 @@ function VirtualProductGrid({
   const [hasMore, setHasMore] = useState(true);
   const pageRef = useRef(1);
   const fetchingRef = useRef(false);
-  const [columns, setColumns] = useState(5);
+  const [columns, setColumns] = useState(() =>
+    window.matchMedia('(max-width: 768px)').matches ? 2 : 5,
+  );
   const cacheRef = useRef<Map<string, { products: Product[]; hasMore: boolean; nextPage: number }>>(new Map());
 
   /* Responsive columns via ResizeObserver */
@@ -223,12 +225,16 @@ function VirtualProductGrid({
     if (!parentRef.current) return;
     const mobileQuery = window.matchMedia('(max-width: 768px)');
     const observer = new ResizeObserver(entries => {
-      if (mobileQuery.matches) { setColumns(3); return; }
+      if (mobileQuery.matches) { setColumns(2); return; }
       const w = entries[0]?.contentRect.width ?? 0;
       setColumns(Math.max(3, Math.min(Math.floor(w / 163), 8)));
     });
+    const onMediaChange = () => {
+      if (mobileQuery.matches) setColumns(2);
+    };
+    mobileQuery.addEventListener('change', onMediaChange);
     observer.observe(parentRef.current);
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); mobileQuery.removeEventListener('change', onMediaChange); };
   }, []);
 
   const cacheKey = `${categoryId ?? 'all'}|${search}`;
