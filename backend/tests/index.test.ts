@@ -6,3 +6,5 @@ import './phase4.test.js';
 import './phase5.test.js';
 import './phase6.test.js';
 import './phase7.test.js';
+import './analytics.test.js';
+import './backup.test.js';

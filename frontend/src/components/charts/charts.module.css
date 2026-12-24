@@ -1,0 +1,36 @@
+.chart { position: relative; width: 100%; }
+.svg { display: block; width: 100%; height: auto; overflow: visible; }
+.axis { font-size: 10px; fill: var(--color-gray-500); }
+.grid { stroke: var(--color-gray-200); stroke-width: 1; }
+.tip {
+  position: absolute; pointer-events: none; z-index: 5; transform: translate(-50%, -110%);
+  background: var(--color-gray-900); color: #fff; font-size: 12px; padding: 5px 8px; border-radius: 4px;
+  white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.2);
+}
+.tipSub { color: #cfd6dd; font-size: 11px; }
+.empty { padding: 28px 12px; text-align: center; color: var(--color-gray-400); font-size: 13px; }
+
+.barRow { display: grid; grid-template-columns: minmax(80px, 38%) 1fr auto; gap: 8px; align-items: center; padding: 4px 0; font-size: 12px; }
+.barLabel { color: var(--color-gray-800); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barSub { color: var(--color-gray-500); font-size: 11px; }
+.barTrack { height: 10px; background: var(--color-gray-100); border-radius: 0 4px 4px 0; }
+.barFill { height: 100%; border-radius: 0 4px 4px 0; }
+.barVal { font-variant-numeric: tabular-nums; color: var(--color-gray-800); font-weight: 600; text-align: right; }
+
+.donutWrap { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.legend { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.legendRow { display: grid; grid-template-columns: 10px 1fr auto auto; gap: 8px; align-items: center; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; }
+.legendPct { color: var(--color-gray-500); font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
+.legendVal { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.heatScroll { overflow-x: auto; }
+.heat { display: grid; grid-template-columns: 34px repeat(24, minmax(16px, 1fr)); gap: 2px; min-width: 520px; font-size: 10px; }
+.heatHead { color: var(--color-gray-500); text-align: center; }
+.heatDay { color: var(--color-gray-600); align-self: center; }
+.heatCell { height: 20px; border-radius: 2px; }
+
+.delta { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.up { color: var(--color-success); }
+.down { color: var(--color-error); }
+.flat { color: var(--color-gray-500); }

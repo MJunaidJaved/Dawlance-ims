@@ -6,4 +6,5 @@ export * from './lateFee.js';
 export * from './allocation.js';
 export * from './planTerms.js';
 export * from './syncTables.js';
+export * from './analytics.js';
 export * as validation from './validation/index.js';

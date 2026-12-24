@@ -70,3 +70,46 @@ export function formatPhone(phone: string): string {
   }
   return phone;
 }
+
+/** Compact paisa for chart axes: 1,250,000 paisa -> "Rs 12.5K"; lakh/crore aware. Integer maths only. */
+export function formatCompactMoney(paisa: number): string {
+  const neg = paisa < 0;
+  const rupees = Math.floor(Math.abs(paisa) / 100);
+  const one = (n: number, unit: number, suffix: string): string => {
+    const whole = Math.floor(n / unit);
+    const dec = Math.floor(((n % unit) * 10) / unit);
+    return `${whole}${dec ? `.${dec}` : ''}${suffix}`;
+  };
+  let s: string;
+  if (rupees >= 10_000_000) s = one(rupees, 10_000_000, ' Cr');
+  else if (rupees >= 100_000) s = one(rupees, 100_000, ' L');
+  else if (rupees >= 1_000) s = one(rupees, 1_000, 'K');
+  else s = String(rupees);
+  return `${neg ? '-' : ''}Rs ${s}`;
+}
+
+/** Local calendar date (YYYY-MM-DD) in the browser's timezone, not UTC. */
+export function localToday(): string {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+export function formatShortDate(iso: string): string {
+  const [, m, d] = iso.slice(0, 10).split('-');
+  return `${parseInt(d!, 10)} ${MONTHS[parseInt(m!, 10) - 1]}`;
+}
+
+/** Trigger a browser download of text content (CSV exports). */
+export function downloadText(filename: string, content: string, mime = 'text/csv;charset=utf-8'): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

@@ -23,7 +23,9 @@ import { SalesPage } from '@/pages/sales/SalesPage.js';
 import { SaleListPage } from '@/pages/sales/SaleListPage.js';
 import { SaleDetailPage } from '@/pages/sales/SaleDetailPage.js';
 import { SaleWizardPage } from '@/pages/sales/SaleWizardPage.js';
-import { PlaceholderPage } from '@/pages/PlaceholderPage.js';
+import { SaleReturnsPage } from '@/pages/sales/SaleReturnsPage.js';
+import { ExpensesPage } from '@/pages/expenses/ExpensesPage.js';
+import { StockHistoryPage } from '@/pages/stock/StockHistoryPage.js';
 import { PaymentListPage } from '@/pages/payments/PaymentListPage.js';
 import { PlanListPage } from '@/pages/plans/PlanListPage.js';
 import { PlanDetailPage } from '@/pages/plans/PlanDetailPage.js';
@@ -65,6 +67,8 @@ export default function App() {
 
                 {/* Inventory */}
                 <Route path={ROUTES.STOCK} element={<StockOverviewPage />} />
+                <Route path="/stock/history" element={<StockHistoryPage />} />
+                <Route path="/expenses" element={<ExpensesPage />} />
                 <Route path={ROUTES.TRANSFERS} element={<TransferListPage />} />
 
                 {/* Customers */}
@@ -76,7 +80,7 @@ export default function App() {
                 {/* Sales */}
                 <Route path="/sales/history" element={<SaleListPage />} />
                 <Route path="/sales/new" element={<SaleWizardPage />} />
-                <Route path="/sales/returns" element={<PlaceholderPage />} />
+                <Route path="/sales/returns" element={<SaleReturnsPage />} />
                 <Route path="/sales/:id" element={<SaleDetailPage />} />
 
                 {/* Payments & Plans */}

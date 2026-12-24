@@ -1,186 +1,174 @@
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { bucketHeatmap, changeBps, divMoney, formatBps, hourTotals, formatHour, marginBps, paisa, profitPaisa } from '@dawlance/shared';
 import { StatCard } from '@/components/data/StatCard.js';
 import { MoneyDisplay } from '@/components/data/MoneyDisplay.js';
 import { DataTable, type Column } from '@/components/data/DataTable.js';
 import { Badge } from '@/components/base/Badge.js';
+import { Panel, Grid } from '@/components/data/Panel.js';
+import { ReportFilterBar } from '@/components/data/ReportFilterBar.js';
+import { BarList, ColumnChart, Delta, Donut, Heatmap, TrendChart } from '@/components/charts/Charts.js';
 import { useQuery } from '@/hooks/useQuery.js';
-import { formatDate } from '@/utils/format.js';
+import { useReportFilters } from '@/hooks/useReportRange.js';
+import { buildSeries, METHOD_LABELS, SALE_TYPE_NAMES } from '@/utils/analytics.js';
+import { formatCompactMoney, formatDate, formatMoney, localToday } from '@/utils/format.js';
+import type { Breakdown, DailyRow, HourRow, Overview, Receivables } from '@/types/analytics.js';
 import styles from './DashboardPage.module.css';
 
-interface DashboardSummary {
-  today_sales_count: number;
-  today_sales_amount: number;
-  outstanding_credit: number;
-  active_installments: number;
-  low_stock_count: number;
-}
+interface UpcomingDue { schedule_id: string; plan_id: string; customer_name: string; due_date: string; amount_due: number; seq_no: number }
+interface LowStockItem { product_id?: string; id?: string; product_name?: string; name?: string; model_number?: string | null; model_code?: string; category_name: string; qty_on_hand: number }
 
-interface TodaySale {
-  id: string;
-  sale_no: string;
-  customer_name: string | null;
-  total_payable: number;
-  sale_type: string;
-  created_at: string;
-}
-
-interface UpcomingDue {
-  schedule_id: string;
-  plan_id: string;
-  customer_name: string;
-  due_date: string;
-  amount_due: number;
-  seq_no: number;
-}
-
-interface LowStockItem {
-  product_id: string;
-  product_name: string;
-  model_number: string | null;
-  category_name: string;
-  qty_on_hand: number;
-}
+const NUM = (v: number) => <span style={{ fontSize: 22, fontWeight: 700 }}>{v}</span>;
 
 function daysFromToday(dateStr: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const due = new Date(dateStr);
-  due.setHours(0, 0, 0, 0);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const due = new Date(dateStr); due.setHours(0, 0, 0, 0);
   return Math.round((due.getTime() - today.getTime()) / 86400000);
 }
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const f = useReportFilters('last7');
 
-  const { data: summary, loading: summaryLoading, error: summaryError, refetch: refetchSummary } =
-    useQuery<DashboardSummary>('/api/dashboard/summary');
-  const { data: todaySales, loading: salesLoading } =
-    useQuery<TodaySale[]>('/api/dashboard/today-sales');
-  const { data: dues, loading: duesLoading } =
-    useQuery<UpcomingDue[]>('/api/dashboard/upcoming-dues');
-  const { data: lowStock, loading: lowStockLoading } =
-    useQuery<LowStockItem[]>('/api/dashboard/low-stock');
+  const cur = useQuery<Overview>(`/api/analytics/overview?${f.qs()}`);
+  const prev = useQuery<Overview>(`/api/analytics/overview?${f.qs(f.prev)}`);
+  const trend = useQuery<DailyRow[]>(`/api/analytics/trends?${f.qs()}`);
+  const brk = useQuery<Breakdown>(`/api/analytics/breakdown?${f.qs()}&limit=8`);
+  const hourly = useQuery<HourRow[]>(`/api/analytics/hourly?${f.qs()}`);
+  const recv = useQuery<Receivables>(`/api/analytics/receivables?asOf=${localToday()}`);
+  const { data: dues, loading: duesLoading } = useQuery<UpcomingDue[]>('/api/dashboard/upcoming-dues');
+  const { data: lowStock, loading: lowLoading } = useQuery<LowStockItem[]>('/api/dashboard/low-stock');
 
-  const saleCols: Column<TodaySale>[] = [
-    { key: 'no',   header: 'Sale No',  width: 130, render: r => <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{r.sale_no}</span> },
-    { key: 'cust', header: 'Customer', render: r => <span style={{ fontSize: 13 }}>{r.customer_name ?? 'Walk-in'}</span> },
-    { key: 'type', header: 'Type',     width: 90,  render: r => <Badge variant="default">{r.sale_type}</Badge> },
-    { key: 'amt',  header: 'Amount',   width: 110, render: r => <MoneyDisplay amount={r.total_payable} />, align: 'right' },
-  ];
+  const o = cur.data, p = prev.data;
+  const rev = o?.totals.revenue ?? 0, cost = o?.totals.cost ?? 0;
+  const profit = profitPaisa(rev, cost);
+  const avg = o && o.totals.sales_count > 0 ? divMoney(paisa(rev), o.totals.sales_count) : 0;
+  const prevAvg = p && p.totals.sales_count > 0 ? divMoney(paisa(p.totals.revenue), p.totals.sales_count) : 0;
+  const collected = (o?.collections ?? []).reduce((s, r) => s + r.amount, 0);
+  const prevCollected = (p?.collections ?? []).reduce((s, r) => s + r.amount, 0);
+  const overdue = (recv.data?.plans ?? []).reduce((s, r) => s + r.overdue_amount, 0);
+  const overdueCount = (recv.data?.plans ?? []).filter(r => r.overdue_amount > 0).length;
+  const filtered = !!(f.productId || f.categoryId);
+
+  const heat = useMemo(() => bucketHeatmap(hourly.data ?? []), [hourly.data]);
+  const hours = useMemo(() => hourTotals(heat), [heat]);
+  const peak = hours.reduce((b, h) => (h.sales > b.sales ? h : b), hours[0]!);
+
+  const methodTotals = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of o?.collections ?? []) m.set(r.method, (m.get(r.method) ?? 0) + r.amount);
+    return [...m].map(([k, v]) => ({ label: METHOD_LABELS[k] ?? k, value: v })).sort((a, b) => b.value - a.value);
+  }, [o?.collections]);
+
+  const loading = cur.loading;
+  const dueRows = Array.isArray(dues) ? dues : [];
+  const lowRows = Array.isArray(lowStock) ? lowStock : [];
 
   const dueCols: Column<UpcomingDue>[] = [
     { key: 'cust', header: 'Customer', render: r => <span style={{ fontSize: 13 }}>{r.customer_name}</span> },
-    { key: 'date', header: 'Due Date', width: 90, render: r => {
-      const days = daysFromToday(r.due_date);
-      const color = days < 0 ? 'var(--color-error)' : days <= 3 ? 'var(--color-warning)' : 'inherit';
-      return <span style={{ color, fontWeight: days <= 3 ? 600 : 400, fontSize: 13 }}>{formatDate(r.due_date)}</span>;
+    { key: 'date', header: 'Due', width: 90, render: r => {
+      const d = daysFromToday(r.due_date);
+      return <span style={{ color: d < 0 ? 'var(--color-error)' : d <= 3 ? 'var(--color-warning)' : 'inherit', fontWeight: d <= 3 ? 600 : 400, fontSize: 13 }}>{formatDate(r.due_date)}</span>;
     }},
-    { key: 'days', header: '', width: 60, render: r => {
-      const days = daysFromToday(r.due_date);
-      if (days < 0) return <Badge variant="error">Overdue</Badge>;
-      if (days === 0) return <Badge variant="warning">Today</Badge>;
-      return <span style={{ color: 'var(--color-gray-500)', fontSize: 12 }}>+{days}d</span>;
+    { key: 'days', header: '', width: 70, render: r => {
+      const d = daysFromToday(r.due_date);
+      return d < 0 ? <Badge variant="error">Overdue</Badge> : d === 0 ? <Badge variant="warning">Today</Badge> : <span style={{ color: 'var(--color-gray-500)', fontSize: 12 }}>+{d}d</span>;
     }},
-    { key: 'amt',  header: 'Amount',   width: 100, render: r => <MoneyDisplay amount={r.amount_due} color="owed" />, align: 'right' },
+    { key: 'amt', header: 'Amount', width: 100, render: r => <MoneyDisplay amount={r.amount_due} color="owed" />, align: 'right' },
   ];
-
   const stockCols: Column<LowStockItem>[] = [
-    { key: 'name', header: 'Product', render: r => (
-      <div>
-        <div style={{ fontSize: 13, fontWeight: 500 }}>{r.product_name}</div>
-        {r.model_number && <div style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{r.model_number}</div>}
-      </div>
-    )},
-    { key: 'cat',  header: 'Category', width: 90,  render: r => <span style={{ fontSize: 12, color: 'var(--color-gray-600)' }}>{r.category_name}</span> },
-    { key: 'qty',  header: 'Stock',    width: 60,
-      render: r => <span style={{ fontSize: 14, fontWeight: 700, color: r.qty_on_hand === 0 ? 'var(--color-error)' : 'var(--color-warning)' }}>{r.qty_on_hand}</span>,
-      align: 'center' },
+    { key: 'name', header: 'Product', render: r => <span style={{ fontSize: 13 }}>{r.product_name ?? r.name}</span> },
+    { key: 'cat', header: 'Category', width: 100, render: r => <span style={{ fontSize: 12, color: 'var(--color-gray-600)' }}>{r.category_name}</span> },
+    { key: 'qty', header: 'Stock', width: 60, align: 'center',
+      render: r => <span style={{ fontSize: 14, fontWeight: 700, color: r.qty_on_hand <= 0 ? 'var(--color-error)' : 'var(--color-warning)' }}>{r.qty_on_hand}</span> },
   ];
 
   return (
     <div className={styles.page}>
-      <div className={styles.toolbar}>
-        <span className={styles.toolbarTitle}>Dashboard</span>
-      </div>
+      <div className={styles.toolbar}><span className={styles.toolbarTitle}>Dashboard</span></div>
       <div className={styles.body}>
-        {summaryError ? (
-          <div style={{ padding: '10px 0', color: 'var(--color-error)', fontSize: 12 }}>
-            Could not load summary.{' '}
-            <button onClick={refetchSummary} style={{ color: 'var(--color-primary)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', fontSize: 12 }}>Retry</button>
+        <ReportFilterBar f={f} />
+
+        {cur.error ? (
+          <div style={{ color: 'var(--color-error)', fontSize: 12 }}>
+            Could not load figures.{' '}
+            <button onClick={cur.refetch} style={{ color: 'var(--color-primary)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', fontSize: 12 }}>Retry</button>
           </div>
         ) : (
-          <div className={styles.kpiRow}>
-            <StatCard loading={summaryLoading} label="Today's Sales"
-              value={<span style={{ fontSize: 24, fontWeight: 700 }}>{summary?.today_sales_count ?? 0}</span>}
-              footer={summary ? undefined : ''}
-              accent="primary" />
-            <StatCard loading={summaryLoading} label="Today's Revenue"
-              value={<MoneyDisplay amount={summary?.today_sales_amount ?? 0} size="kpi" />}
-              accent="primary" />
-            <StatCard loading={summaryLoading} label="Outstanding Credit"
-              value={<MoneyDisplay amount={summary?.outstanding_credit ?? 0} size="kpi" color="owed" />}
-              accent="warning" />
-            <StatCard loading={summaryLoading} label="Active Installments"
-              value={<span style={{ fontSize: 24, fontWeight: 700 }}>{summary?.active_installments ?? 0}</span>}
-              accent="default" />
-          </div>
+          <>
+            <Grid min={190}>
+              <StatCard loading={loading} label={filtered ? 'Revenue (filtered lines)' : 'Revenue'} accent="primary"
+                value={<MoneyDisplay amount={rev} size="kpi" />}
+                footer={<Delta bps={changeBps(rev, p?.totals.revenue ?? 0)} />} />
+              <StatCard loading={loading} label="Sales" value={NUM(o?.totals.sales_count ?? 0)}
+                footer={<Delta bps={changeBps(o?.totals.sales_count ?? 0, p?.totals.sales_count ?? 0)} />} />
+              <StatCard loading={loading} label="Average sale" value={<MoneyDisplay amount={avg} size="kpi" />}
+                footer={<Delta bps={changeBps(avg, prevAvg)} />} />
+              <StatCard loading={loading} label="Gross profit" accent={profit < 0 ? 'warning' : 'success'}
+                value={<MoneyDisplay amount={profit} size="kpi" />}
+                footer={`Margin ${formatBps(marginBps(rev, cost))}`} />
+              <StatCard loading={loading} label="Expenses" accent="warning"
+                value={<MoneyDisplay amount={o?.expenses.amount ?? 0} size="kpi" color="owed" />}
+                footer={<Delta bps={changeBps(o?.expenses.amount ?? 0, p?.expenses.amount ?? 0)} invert />} />
+              <StatCard loading={loading} label="Net profit" accent={profitPaisa(profit, o?.expenses.amount ?? 0) < 0 ? 'warning' : 'success'}
+                value={<MoneyDisplay amount={profitPaisa(profit, o?.expenses.amount ?? 0)} size="kpi" />}
+                footer="Gross profit minus expenses" />
+              <StatCard loading={loading} label="Collected (verified)" accent="success"
+                value={<MoneyDisplay amount={collected} size="kpi" />}
+                footer={<Delta bps={changeBps(collected, prevCollected)} />} />
+              <StatCard loading={loading || recv.loading} label="Outstanding credit" accent="warning"
+                value={<MoneyDisplay amount={o?.receivables.outstanding ?? 0} size="kpi" color="owed" />}
+                footer={`${o?.receivables.customers_owing ?? 0} customers owe`} />
+              <StatCard loading={recv.loading} label="Overdue installments" accent="warning"
+                value={<MoneyDisplay amount={overdue} size="kpi" color="owed" />}
+                footer={`${overdueCount} plans behind`} />
+              <StatCard loading={loading} label="Awaiting verification"
+                value={NUM(o?.pending.pending_count ?? 0)}
+                footer={o && o.pending.pending_count > 0 ? `${formatMoney(o.pending.pending_amount)} not counted yet` : 'Nothing pending'} />
+            </Grid>
+
+            <Panel title="Revenue over time" right={<span>{filtered ? 'filtered by product/category' : 'all sales'}</span>}>
+              <TrendChart data={buildSeries(trend.data ?? [], f.range, r => r.revenue)} formatValue={formatMoney} formatAxis={formatCompactMoney} />
+            </Panel>
+
+            <Grid min={320}>
+              <Panel title="Top selling products" right={<span>by units</span>}>
+                <BarList rows={(brk.data?.top_products ?? []).map(t => ({ label: t.name, sub: `${t.model_code} · ${formatMoney(t.revenue)}`, value: t.units }))}
+                  formatValue={v => `${v} sold`} />
+              </Panel>
+              <Panel title="Sales by category">
+                <Donut slices={(brk.data?.by_category ?? []).map(c => ({ label: c.category_name, value: c.revenue }))} formatValue={formatCompactMoney} />
+              </Panel>
+            </Grid>
+
+            <Grid min={320}>
+              <Panel title="Sale type">
+                <Donut slices={(brk.data?.by_sale_type ?? []).map(s => ({ label: SALE_TYPE_NAMES[s.sale_type] ?? s.sale_type, value: s.revenue }))} formatValue={formatCompactMoney} />
+              </Panel>
+              <Panel title="Money collected by method" right={<span>verified only</span>}>
+                <Donut slices={methodTotals} formatValue={formatCompactMoney} />
+              </Panel>
+            </Grid>
+
+            <Panel title="Busiest hours" right={peak && peak.sales > 0 ? <span>Peak: {formatHour(peak.hour)} ({peak.sales} sales)</span> : undefined}>
+              <ColumnChart data={hours.map(h => ({ label: formatHour(h.hour), value: h.sales, sub: `${formatHour(h.hour)} · ${h.sales} sales · ${formatMoney(h.revenue)}` }))}
+                formatValue={v => `${v} sales`} />
+              <div style={{ height: 10 }} />
+              <Heatmap cells={heat} />
+            </Panel>
+          </>
         )}
 
-        <div className={styles.panels}>
-          <div className={styles.panel}>
-            <div className={styles.panelHeader}>
-              <span className={styles.panelTitle}>Today's Sales</span>
-              <span style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{(Array.isArray(todaySales) ? todaySales : []).length} records</span>
-            </div>
-            <div className={styles.panelBody}>
-              <DataTable
-                columns={saleCols}
-                rows={Array.isArray(todaySales) ? todaySales : []}
-                rowKey={r => r.id}
-                loading={salesLoading}
-                pageSize={20}
-                onDoubleClick={r => navigate(`/sales/${r.id}`)}
-                emptyMessage="No sales today yet"
-              />
-            </div>
-          </div>
-
-          <div className={styles.panel}>
-            <div className={styles.panelHeader}>
-              <span className={styles.panelTitle}>Upcoming Dues</span>
-              <span style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{(Array.isArray(dues) ? dues : []).length} records</span>
-            </div>
-            <div className={styles.panelBody}>
-              <DataTable
-                columns={dueCols}
-                rows={Array.isArray(dues) ? dues : []}
-                rowKey={r => r.schedule_id}
-                loading={duesLoading}
-                pageSize={20}
-                onDoubleClick={r => navigate(`/installments/${r.plan_id}`)}
-                emptyMessage="No upcoming dues"
-              />
-            </div>
-          </div>
-
-          <div className={styles.panel}>
-            <div className={styles.panelHeader}>
-              <span className={styles.panelTitle}>Low Stock Alerts</span>
-              <span style={{ fontSize: 11, color: 'var(--color-gray-500)' }}>{(Array.isArray(lowStock) ? lowStock : []).length} items</span>
-            </div>
-            <div className={styles.panelBody}>
-              <DataTable
-                columns={stockCols}
-                rows={Array.isArray(lowStock) ? lowStock : []}
-                rowKey={r => r.product_id}
-                loading={lowStockLoading}
-                pageSize={20}
-                onDoubleClick={r => navigate(`/products/${r.product_id}`)}
-                emptyMessage="Stock levels look good"
-              />
-            </div>
-          </div>
-        </div>
+        <Grid min={320}>
+          <Panel title="Upcoming & overdue dues" right={<span>{dueRows.length} records</span>} pad={false}>
+            <DataTable columns={dueCols} rows={dueRows} rowKey={r => r.schedule_id} loading={duesLoading} pageSize={10}
+              onDoubleClick={r => navigate(`/plans/${r.plan_id}`)} emptyMessage="No upcoming dues" />
+          </Panel>
+          <Panel title="Low stock alerts" right={<span>{lowRows.length} items</span>} pad={false}>
+            <DataTable columns={stockCols} rows={lowRows} rowKey={r => r.product_id ?? r.id ?? ''} loading={lowLoading} pageSize={10}
+              onDoubleClick={r => navigate(`/products/${r.product_id ?? r.id}`)} emptyMessage="Stock levels look good" />
+          </Panel>
+        </Grid>
       </div>
     </div>
   );

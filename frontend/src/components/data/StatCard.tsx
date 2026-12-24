@@ -5,7 +5,7 @@ import styles from './StatCard.module.css';
 interface StatCardProps {
   label: string;
   value?: ReactNode;
-  footer?: string;
+  footer?: ReactNode;
   accent?: 'default' | 'warning' | 'success' | 'primary';
   loading?: boolean;
 }

@@ -44,6 +44,14 @@ import { DataImportRepository } from './repositories/dataImport.repository.js';
 import { AttachmentRepository } from './repositories/attachment.repository.js';
 import { ReportRepository } from './repositories/report.repository.js';
 import { DashboardRepository } from './repositories/dashboard.repository.js';
+import { AnalyticsRepository } from './repositories/analytics.repository.js';
+import { AnalyticsService } from './services/analytics.service.js';
+import { AnalyticsController } from './controllers/analytics.controller.js';
+import { ExpenseRepository } from './repositories/expense.repository.js';
+import { ExpenseService } from './services/expense.service.js';
+import { ExpenseController } from './controllers/expense.controller.js';
+import { BackupController } from './controllers/backup.controller.js';
+import type { BackupService } from './backup/backup.service.js';
 import { AuthService } from './services/auth.service.js';
 import { RoleService } from './services/role.service.js';
 import { UserService } from './services/user.service.js';
@@ -120,6 +128,8 @@ export interface AppDeps {
    */
   readonly driver?: DbDriver | undefined;
   readonly jwtSecret?: string | undefined;
+  /** Branch-PC (SQLite) only. Omitted on the web deploy, where the cloud database is backed up by its host. */
+  readonly backupService?: BackupService | undefined;
 }
 
 export interface AppContext {
@@ -181,6 +191,8 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
   const attachmentRepo = new AttachmentRepository(deps.db);
   const reportRepo = new ReportRepository(deps.db);
   const dashboardRepo = new DashboardRepository(deps.db);
+  const analyticsRepo = new AnalyticsRepository(driver);
+  const expenseRepo = new ExpenseRepository(driver);
 
   // Cross-cutting
   const settingsResolver = new SettingsResolver(settingRepo);
@@ -245,6 +257,9 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
   const attachmentCtrl = new AttachmentController(attachmentService);
   const reportCtrl = new ReportController(reportService);
   const dashboardCtrl = new DashboardController(dashboardRepo);
+  const expenseService = new ExpenseService(expenseRepo, asyncAuditWriter, asyncUow, ids, clock);
+  const analyticsCtrl = new AnalyticsController(new AnalyticsService(analyticsRepo, expenseRepo, clock));
+  const expenseCtrl = new ExpenseController(expenseService, () => clock.today());
 
   const ctx: AppContext = { db: deps.db, uow, clock, ids, logger, authService, settingsResolver, guard, auditWriter };
 
@@ -335,6 +350,9 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
     attachmentCtrl,
     reportCtrl,
     dashboardCtrl,
+    analyticsCtrl,
+    expenseCtrl,
+    backupCtrl: deps.backupService ? new BackupController(deps.backupService) : undefined,
     guard,
     authMiddleware,
   });

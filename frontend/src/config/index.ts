@@ -34,6 +34,7 @@ export const NAV_ITEMS: NavItem[] = [
     key: 'inventory', label: 'Inventory', shortcut: 'Alt+I',
     children: [
       { key: 'stock',     label: 'Stock Overview',  path: '/stock' },
+      { key: 'stock-history', label: 'Stock History', path: '/stock/history' },
       { key: 'purchases', label: 'Purchases',        path: '/purchases' },
       { key: 'transfers', label: 'Transfers',        path: '/transfers' },
     ],
@@ -49,6 +50,7 @@ export const NAV_ITEMS: NavItem[] = [
     children: [
       { key: 'sales-pos',     label: 'Point of Sale',  path: '/' },
       { key: 'sales-history', label: 'Sales History',  path: '/sales/history' },
+      { key: 'sales-returns', label: 'Returns',        path: '/sales/returns' },
     ],
   },
   {
@@ -62,6 +64,7 @@ export const NAV_ITEMS: NavItem[] = [
     key: 'reports', label: 'Reports', shortcut: 'Alt+R',
     children: [
       { key: 'reports',     label: 'Reports',      path: '/reports' },
+      { key: 'expenses',    label: 'Expenses',     path: '/expenses' },
       { key: 'day-closing', label: 'Day Closing',  path: '/day-closing', permission: 'closing.create' },
       { key: 'import',      label: 'Data Import',  path: '/import',      permission: 'import.create' },
       { key: 'sync',        label: 'Sync Status',  path: '/sync' },

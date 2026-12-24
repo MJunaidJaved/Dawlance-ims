@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { FormLayout } from '@/components/shell/PageLayout.js';
 import { Badge } from '@/components/base/Badge.js';
 import { StatCard } from '@/components/data/StatCard.js';
@@ -6,6 +6,11 @@ import { MoneyDisplay } from '@/components/data/MoneyDisplay.js';
 import { useApi } from '@/hooks/useApi.js';
 import { useToast } from '@/hooks/useToast.js';
 import { usePermission } from '@/hooks/usePermission.js';
+import { useQuery } from '@/hooks/useQuery.js';
+import { ClosingHistoryView } from '@/pages/reports/reportViews.js';
+import { useReportFilters } from '@/hooks/useReportRange.js';
+import { formatMoney, localToday } from '@/utils/format.js';
+import type { Overview } from '@/types/analytics.js';
 
 export function DayClosingPage() {
   const api = useApi();
@@ -13,7 +18,11 @@ export function DayClosingPage() {
   const canClose = usePermission('closing.create');
   const [loading, setLoading] = useState(false);
   const [closed, setClosed] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
+  const f = useReportFilters('today');
+  const { data: ov, loading: ovLoading } = useQuery<Overview>(`/api/analytics/overview?from=${today}&to=${today}`, 15_000);
+  const collected = (ov?.collections ?? []).reduce((s, r) => s + r.amount, 0);
+  const cashCollected = (ov?.collections ?? []).filter(r => r.method === 'cash').reduce((s, r) => s + r.amount, 0);
 
   async function handleClose() {
     setLoading(true);
@@ -28,10 +37,10 @@ export function DayClosingPage() {
     <FormLayout
       actions={canClose && !closed ? [{ label: loading ? 'Closing...' : 'Close Day', primary: true, disabled: loading, onClick: handleClose }] : []}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '12px' }}>
-        <StatCard label="Sales Today"          value={<MoneyDisplay amount={34500000} size="kpi" />} accent="default" />
-        <StatCard label="Cash Collected"       value={<MoneyDisplay amount={28000000} size="kpi" />} accent="success" />
-        <StatCard label="Pending Verification" value="4" accent="warning" />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px', marginBottom: '12px' }}>
+        <StatCard loading={ovLoading} label="Sales Today"          value={<MoneyDisplay amount={ov?.totals.revenue ?? 0} size="kpi" />} footer={`${ov?.totals.sales_count ?? 0} sales`} />
+        <StatCard loading={ovLoading} label="Cash Collected"       value={<MoneyDisplay amount={cashCollected} size="kpi" />} accent="success" footer={`All methods: ${formatMoney(collected)}`} />
+        <StatCard loading={ovLoading} label="Pending Verification" value={String(ov?.pending.pending_count ?? 0)} accent="warning" footer="Not counted until verified" />
         <StatCard label="Status"               value={closed ? <Badge variant="success">Closed</Badge> : <Badge variant="warning">Open</Badge>} />
       </div>
 
@@ -50,6 +59,10 @@ export function DayClosingPage() {
             You need closing permission to close the day.
           </div>
         )}
+      </div>
+      <div style={{ marginTop: 16 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Closing history</div>
+        <ClosingHistoryView f={f} />
       </div>
     </FormLayout>
   );

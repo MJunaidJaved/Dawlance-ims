@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { createPublicKey, verify as cryptoVerify, type KeyObject } from 'node:crypto';
 
-console.log('[BOOT] api/index.ts loaded — v11');
+console.log('[BOOT] api/index.ts loaded — v12');
 
 // Money helpers — mirrors @dawlance/shared/money.ts exactly.
 // Vercel can't resolve npm workspace packages at runtime, so we inline them.
@@ -155,6 +155,14 @@ try {
   const { productRoutes } = await import('../src/routes/product.routes.js');
   const { asyncRoute } = await import('../src/middlewares/asyncRoute.js');
   const { PermissionGuard } = await import('../src/middlewares/permission.js');
+  const { AnalyticsRepository } = await import('../src/repositories/analytics.repository.js');
+  const { AnalyticsService } = await import('../src/services/analytics.service.js');
+  const { AnalyticsController } = await import('../src/controllers/analytics.controller.js');
+  const { analyticsRoutes } = await import('../src/routes/analytics.routes.js');
+  const { ExpenseRepository } = await import('../src/repositories/expense.repository.js');
+  const { ExpenseService } = await import('../src/services/expense.service.js');
+  const { ExpenseController } = await import('../src/controllers/expense.controller.js');
+  const { expenseRoutes } = await import('../src/routes/expense.routes.js');
   // errorHandler inlined below for better Vercel debugging
   // JsonLogger not used — error handler inlined below
   const { UuidV7Generator } = await import('../src/utils/id.js');
@@ -176,6 +184,9 @@ try {
   const categoryCtrl = new CategoryController(categoryService);
   const productCtrl = new ProductController(productService);
   const guard = new PermissionGuard();
+  const expenseRepo = new ExpenseRepository(driver);
+  const expenseCtrl = new ExpenseController(new ExpenseService(expenseRepo, asyncAuditWriter, asyncUow, ids, clock), () => clock.today());
+  const analyticsCtrl = new AnalyticsController(new AnalyticsService(new AnalyticsRepository(driver), expenseRepo, clock));
 
   const ALL_PERMISSIONS = [
     'user.manage', 'role.manage', 'branch.manage', 'device.manage', 'device.revoke',
@@ -251,7 +262,7 @@ try {
 
   // Public endpoints (no auth)
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ data: { status: 'ok', driver: 'postgres', version: 'v11', now: clock.nowIso() } });
+    res.json({ data: { status: 'ok', driver: 'postgres', version: 'v12', now: clock.nowIso() } });
   });
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
@@ -323,6 +334,10 @@ try {
   }, categoryRoutes(categoryCtrl, guard));
 
   app.use('/api/products', productRoutes(productCtrl, guard));
+  app.use('/api/analytics', analyticsRoutes(analyticsCtrl, guard));
+  app.use('/api/expenses', expenseRoutes(expenseCtrl, guard));
+  // Web deploy: the cloud database is backed up by its host, so the in-app backup screen is informational only.
+  app.get('/api/backups', (_r: Request, res: Response) => { res.json({ data: { supported: false, backups: [], last_backup_at: null, pending_restore: false, retention: 0 } }); });
 
   // Inventory stock — live query against Postgres
   app.get('/api/inventory/stock', asyncRoute(async (req: Request, res: Response) => {
