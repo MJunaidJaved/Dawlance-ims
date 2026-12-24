@@ -143,12 +143,12 @@ try {
   const { productRoutes } = await import('../src/routes/product.routes.js');
   const { asyncRoute } = await import('../src/middlewares/asyncRoute.js');
   const { PermissionGuard } = await import('../src/middlewares/permission.js');
-  const { buildErrorHandler } = await import('../src/middlewares/errorHandler.js');
-  const { JsonLogger } = await import('../src/utils/logger.js');
+  // errorHandler inlined below for better Vercel debugging
+  // JsonLogger not used — error handler inlined below
   const { UuidV7Generator } = await import('../src/utils/id.js');
   const { SystemClock } = await import('../src/utils/dates.js');
 
-  const logger = new JsonLogger(cfg.LOG_LEVEL);
+  // logger removed — using console.error in inline error handler
   const clock = new SystemClock();
   const ids = new UuidV7Generator();
 
@@ -634,7 +634,15 @@ try {
     res.json({ data: req.method === 'GET' ? [] : {} });
   });
 
-  app.use(buildErrorHandler(logger));
+  // Error handler — expose message on Vercel for debugging
+  app.use(((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    console.error('[ERROR]', req.method, req.path, err instanceof Error ? err.message : err);
+    if (err instanceof Error && err.stack) console.error(err.stack);
+    const status = (err as { status?: number }).status ?? 500;
+    const code = (err as { code?: string }).code ?? 'INTERNAL_ERROR';
+    const message = err instanceof Error ? err.message : 'Internal server error';
+    res.status(status).json({ error: { code, message } });
+  }) as express.ErrorRequestHandler);
   console.log('[BOOT] app ready');
 
 } catch (err) {
