@@ -93,7 +93,7 @@ export const sendTransferSchema = z.object({
   })).min(1, 'Transfer must have at least one item'),
 });
 
-export function validateBody<T>(schema: z.ZodSchema<T>, body: unknown): T {
+export function validateBody<O, D extends z.ZodTypeDef, I>(schema: z.ZodType<O, D, I>, body: unknown): O {
   const result = schema.safeParse(body);
   if (!result.success) {
     const msg = result.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ');
