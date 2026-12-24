@@ -39,7 +39,9 @@ dist_electron/
 dist-installer/
 
 # ── Local data ─────────────────────────────────────────────────────────
-data/
+# runtime database folders only (NOT backend/src/data, which holds source code)
+/data/
+/backend/data/
 *.rar
 
 # ── Vercel ─────────────────────────────────────────────────────────────────

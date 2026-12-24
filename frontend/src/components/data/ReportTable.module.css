@@ -1,0 +1,13 @@
+.wrap { background: var(--color-white); border: 1px solid var(--color-gray-200); min-width: 0; }
+.bar { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-bottom: 1px solid var(--color-gray-200); font-size: 12px; color: var(--color-gray-600); }
+.count { font-weight: 600; }
+.note { color: var(--color-gray-500); }
+.scroll { overflow-x: auto; max-height: 62vh; overflow-y: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th { position: sticky; top: 0; background: var(--color-gray-50); font-size: 11px; font-weight: 600; color: var(--color-gray-600); text-transform: uppercase; letter-spacing: .02em; padding: 7px 10px; border-bottom: 1px solid var(--color-gray-200); white-space: nowrap; }
+.table td { padding: 6px 10px; border-bottom: 1px solid var(--color-gray-100); font-variant-numeric: tabular-nums; vertical-align: middle; }
+.table tbody tr:hover { background: var(--color-gray-50); }
+.table tfoot td { position: sticky; bottom: 0; background: var(--color-gray-50); font-weight: 700; border-top: 2px solid var(--color-gray-300); }
+.empty { text-align: center; color: var(--color-gray-400); padding: 28px; }
+.cap { padding: 6px 10px; font-size: 11px; color: var(--color-gray-500); border-top: 1px solid var(--color-gray-200); }
+@media print { .scroll { max-height: none; overflow: visible; } .bar button { display: none; } }

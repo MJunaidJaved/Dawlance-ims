@@ -1,0 +1,15 @@
+.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; background: var(--color-white); border: 1px solid var(--color-gray-200); padding: 8px 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font-size: 12px; padding: 5px 10px; border: 1px solid var(--color-gray-300); background: var(--color-white); color: var(--color-gray-700); border-radius: 14px; cursor: pointer; }
+.chip:hover { background: var(--color-gray-100); }
+.active, .active:hover { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.custom { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--color-gray-600); }
+.custom input, .filters select { font-size: 12px; padding: 4px 6px; border: 1px solid var(--color-gray-300); background: var(--color-white); max-width: 220px; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.summary { margin-left: auto; font-size: 12px; color: var(--color-gray-500); }
+@media (max-width: 768px) {
+  .summary { margin-left: 0; width: 100%; }
+  .chips { overflow-x: auto; flex-wrap: nowrap; width: 100%; padding-bottom: 2px; }
+  .chip { white-space: nowrap; padding: 7px 12px; }
+  .filters select { flex: 1 1 140px; max-width: none; }
+}
