@@ -7,6 +7,7 @@ import { StatCard } from '@/components/data/StatCard.js';
 import { formatDate } from '@/utils/format.js';
 import { useQuery } from '@/hooks/useQuery.js';
 import { SALE_TYPE_LABELS } from '@/config/index.js';
+import { printReceipt } from '@/utils/receipt.js';
 
 interface SaleItem { id: string; product_name: string; model_code: string; serial_no?: string; quantity: number; unit_sale_price: number; line_total: number; }
 interface Sale { id: string; sale_no: string; customer_name: string; sale_type: string; sale_date: string; total_payable: number; balance: number; items: SaleItem[]; }
@@ -43,7 +44,23 @@ export function SaleDetailPage() {
       actions={[
         { label: 'Back',           onClick: () => navigate('/sales') },
         { label: 'Record Payment', primary: true, onClick: () => navigate(`/payments?saleId=${id}`) },
-        { label: 'Print Receipt',  onClick: () => {} },
+        { label: 'Print Receipt',  onClick: () => printReceipt({
+          saleNo: sale.sale_no,
+          saleDate: sale.sale_date,
+          customerName: sale.customer_name,
+          saleType: sale.sale_type,
+          items: sale.items.map(i => ({
+            product_name: i.product_name,
+            model_code: i.model_code,
+            quantity: i.quantity,
+            unit_sale_price: i.unit_sale_price,
+            line_total: i.line_total,
+            serial_no: i.serial_no,
+          })),
+          totalPayable: sale.total_payable,
+          balance: sale.balance,
+          amountPaid: sale.total_payable - sale.balance,
+        }) },
       ]}
     >
       <div style={{ display: 'flex', gap: '12px', marginBottom: '12px' }}>

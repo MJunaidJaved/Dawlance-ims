@@ -19,6 +19,7 @@ import { getProductImagePath } from '@/utils/getAssetPath.js';
 import { resizeCloud } from '@/utils/catalog.js';
 import { ProductDetailModal } from '@/components/sales/ProductDetailModal.js';
 import { CheckoutDialog } from '@/components/sales/CheckoutDialog.js';
+import { printReceipt } from '@/utils/receipt.js';
 import styles from './SalesPage.module.css';
 
 /* ── Types ── */
@@ -807,38 +808,18 @@ export function SalesPage() {
           <div className={styles.receiptSub}><MoneyDisplay amount={subtotal} size="md" /></div>
           <div className={styles.receiptActions}>
             <Button variant="secondary" onClick={() => {
-              const now = new Date();
-              const dateStr = `${now.getDate()}/${now.getMonth()+1}/${now.getFullYear()} ${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
-              const itemLines = items.map(i => {
-                const name = i.product_name.length > 28 ? i.product_name.slice(0,28) : i.product_name;
-                const amt = `Rs ${Math.round(i.unit_sale_price * i.quantity / 100).toLocaleString('en-PK')}`;
-                return `${name}\n  x${i.quantity}${' '.repeat(Math.max(1, 44 - amt.length - 2 - String(i.quantity).length))}${amt}`;
-              }).join('\n');
-              const totalRs = `Rs ${Math.round(subtotal / 100).toLocaleString('en-PK')}`;
-              const html = `<!DOCTYPE html><html><head><style>
-@page{size:80mm auto;margin:2mm}
-body{font-family:'Courier New',monospace;font-size:11px;width:48ch;margin:0 auto;line-height:1.4}
-.c{text-align:center} .r{text-align:right} hr{border:none;border-top:1px dashed #000}
-</style></head><body>
-<div class="c"><b>DAWLANCE FRANCHISE</b></div>
-<div class="c" style="font-size:9px">Inventory Management System</div>
-<hr/>
-<div>Sale No: <b>${completedSaleNo ?? ''}</b></div>
-<div>Date: ${dateStr}</div>
-${customer ? `<div>Customer: ${customer.full_name}</div><div>Phone: ${customer.phone}</div>` : '<div>Walk-in Customer</div>'}
-<hr/>
-<pre style="margin:0">${itemLines}</pre>
-<hr/>
-<div class="r"><b>Total: ${totalRs}</b></div>
-<hr/>
-<div class="c" style="font-size:9px;margin-top:4px">Thank you for your purchase!</div>
-</body></html>`;
-              if (window.electronAPI?.printReceipt) {
-                window.electronAPI.printReceipt(html).catch(() => {});
-              } else {
-                const w = window.open('', '_blank', 'width=320,height=600');
-                if (w) { w.document.write(html); w.document.close(); w.focus(); w.print(); }
-              }
+              printReceipt({
+                saleNo: completedSaleNo ?? '',
+                customerName: customer?.full_name,
+                customerPhone: customer?.phone,
+                items: items.map(i => ({
+                  product_name: i.product_name,
+                  model_code: i.model_code,
+                  quantity: i.quantity,
+                  unit_sale_price: i.unit_sale_price,
+                })),
+                totalPayable: subtotal,
+              });
             }}>
               Print Receipt
             </Button>
