@@ -1,9 +1,20 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { createPublicKey, verify as cryptoVerify, type KeyObject } from 'node:crypto';
-import { paisa, subMoney, addMoney, mulMoney } from '@dawlance/shared';
 
-console.log('[BOOT] api/index.ts loaded — v10');
+console.log('[BOOT] api/index.ts loaded — v11');
+
+// Money helpers — mirrors @dawlance/shared/money.ts exactly.
+// Vercel can't resolve npm workspace packages at runtime, so we inline them.
+type Paisa = number & { readonly __brand: 'Paisa' };
+const roundHalfUp = (n: number): number => (n < 0 ? -Math.round(-n) : Math.round(n));
+function paisa(n: number): Paisa {
+  if (!Number.isFinite(n) || !Number.isInteger(n)) throw new Error(`Money must be an integer paisa value: ${n}`);
+  return n as Paisa;
+}
+const addMoney = (a: Paisa, b: Paisa): Paisa => (a + b) as Paisa;
+const subMoney = (a: Paisa, b: Paisa): Paisa => (a - b) as Paisa;
+const mulMoney = (a: Paisa, k: number): Paisa => paisa(roundHalfUp(a * k));
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -240,7 +251,7 @@ try {
 
   // Public endpoints (no auth)
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ data: { status: 'ok', driver: 'postgres', version: 'v10', now: clock.nowIso() } });
+    res.json({ data: { status: 'ok', driver: 'postgres', version: 'v11', now: clock.nowIso() } });
   });
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
