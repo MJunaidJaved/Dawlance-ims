@@ -1,4 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '@/lib/queryClient.js';
 import { AuthProvider } from '@/contexts/AuthContext.js';
 import { AppProvider } from '@/contexts/AppContext.js';
 import { ToastProvider } from '@/contexts/ToastContext.js';
@@ -34,6 +36,7 @@ import { ROUTES } from '@/utils/constants.js';
 
 export default function App() {
   return (
+    <QueryClientProvider client={queryClient}>
     <BrowserRouter>
       <AppProvider>
         <AuthProvider>
@@ -94,5 +97,6 @@ export default function App() {
         </AuthProvider>
       </AppProvider>
     </BrowserRouter>
+    </QueryClientProvider>
   );
 }
