@@ -131,3 +131,33 @@ export const verifyPaymentSchema = z.object({
   decision: z.enum(['verified', 'rejected']),
   reason: z.string().max(500).nullish().transform(nullToUndef),
 });
+
+/** A product's selling price and cost price are always above zero: reports and profit are meaningless otherwise. */
+const productPrice = z.number().int().positive().max(2_000_000_000);
+
+export const createProductSchema = z.object({
+  categoryId: uuid,
+  brand: z.string().trim().min(1).max(100).optional(),
+  modelCode: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(300),
+  isSerialized: z.boolean().optional(),
+  costPrice: productPrice,
+  cashPrice: productPrice,
+  minCashPrice: nonNegInt.nullish(),
+  reorderLevel: nonNegInt.optional(),
+  imageFilename: z.string().max(300).nullish(),
+});
+
+export const updateProductSchema = z.object({
+  categoryId: uuid.optional(),
+  brand: z.string().trim().min(1).max(100).optional(),
+  modelCode: z.string().trim().min(1).max(100).optional(),
+  name: z.string().trim().min(1).max(300).optional(),
+  isSerialized: z.boolean().optional(),
+  costPrice: productPrice.optional(),
+  cashPrice: productPrice.optional(),
+  minCashPrice: nonNegInt.nullish(),
+  reorderLevel: nonNegInt.optional(),
+  isActive: z.boolean().optional(),
+  imageFilename: z.string().max(300).nullish(),
+});

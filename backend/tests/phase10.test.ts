@@ -189,7 +189,7 @@ describe('SyncPuller + SyncApplier', () => {
 
     db.exec('PRAGMA foreign_keys = OFF');
     db.exec(`INSERT INTO categories (id, name, created_at, updated_at) VALUES ('cat','C','${NOW}','${NOW}')`);
-    db.exec(`INSERT INTO products (id, category_id, model_code, name, cash_price, created_at, updated_at) VALUES ('nope','cat','M','P',1,'${NOW}','${NOW}')`);
+    db.exec(`INSERT INTO products (id, category_id, model_code, name, cost_price, cash_price, created_at, updated_at) VALUES ('nope','cat','M','P',1,1,'${NOW}','${NOW}')`);
     db.exec(`INSERT INTO suppliers (id, name, created_at, updated_at) VALUES ('s1','S','${NOW}','${NOW}')`);
     db.exec(`INSERT INTO purchases (id, purchase_no, supplier_id, branch_id, purchase_date, total_amount, created_by, device_id, created_at) VALUES ('p-missing','P1','s1','b1','2026-12-24',1,'u1','d1','${NOW}')`);
     db.exec('PRAGMA foreign_keys = ON');

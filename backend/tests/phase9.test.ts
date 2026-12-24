@@ -1,4 +1,6 @@
 import { describe, it, before, after } from 'node:test';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import http from 'node:http';
@@ -117,5 +119,33 @@ describe('Phase 9 — change is returned on the spot and cash sales are recorded
     const { data } = await res.json() as { data: { applied: number; changeDue: number } };
     assert.equal(data.applied, 2000000);
     assert.equal(data.changeDue, 3000000);
+  });
+});
+
+describe('Phase 9b — a product price can never be zero', () => {
+  it('the database itself refuses a zero or negative price, on insert and on update', () => {
+    const db = new Database(':memory:') as Db;
+    runMigrations(db, MIG, () => '2026-12-24T10:00:00.000Z');
+    db.exec(`INSERT INTO categories (id, name, created_at, updated_at) VALUES ('c','C','x','x')`);
+    const ins = (cost: number, cash: number) => () => db.prepare(`INSERT INTO products (id, category_id, model_code, name, cost_price, cash_price, created_at, updated_at) VALUES (lower(hex(randomblob(8))),'c',lower(hex(randomblob(4))),'P',?,?,'x','x')`).run(cost, cash);
+    assert.throws(ins(0, 100), /more than zero/);
+    assert.throws(ins(100, 0), /more than zero/);
+    assert.throws(ins(-1, 100), /more than zero/);
+    assert.doesNotThrow(ins(100, 100));
+    db.exec(`UPDATE products SET reorder_level = 3`); // unrelated edits are never blocked
+    assert.throws(() => db.exec(`UPDATE products SET cash_price = 0`), /more than zero/);
+    assert.throws(() => db.exec(`UPDATE products SET cost_price = 0`), /more than zero/);
+  });
+
+  it('rows that already exist are never rewritten by the rule (only new writes are checked)', () => {
+    const db = new Database(':memory:') as Db;
+    const fs = require('node:fs') as typeof import('node:fs');
+    for (const f of ['001_init.sql', '002_product_image.sql', '003_product_details.sql', '004_catalog.sql', '005_product_indexes.sql', '006_expenses.sql', '007_report_indexes.sql', '008_payment_change.sql', '009_sync_two_way.sql']) db.exec(fs.readFileSync(`${MIG}/${f}`, 'utf8'));
+    db.exec(`INSERT INTO categories (id, name, created_at, updated_at) VALUES ('c','C','x','x');
+             INSERT INTO products (id, category_id, model_code, name, cost_price, cash_price, is_active, created_at, updated_at) VALUES ('a','c','A','A',0,0,0,'x','x')`);
+    db.exec(fs.readFileSync(`${MIG}/010_product_prices_positive.sql`, 'utf8'));
+    assert.deepEqual(db.prepare(`SELECT cash_price, cost_price FROM products WHERE id = 'a'`).get(), { cash_price: 0, cost_price: 0 });
+    db.exec(`UPDATE products SET reorder_level = 2 WHERE id = 'a'`); // editing other fields of an old row still works
+    assert.throws(() => db.exec(`UPDATE products SET cash_price = 0 WHERE id = 'a'`), /more than zero/);
   });
 });

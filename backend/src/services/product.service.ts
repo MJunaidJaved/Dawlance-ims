@@ -5,7 +5,11 @@ import type { AsyncUnitOfWork } from '../db/asyncTransaction.js';
 import type { IdGenerator } from '../utils/id.js';
 import type { Clock } from '../utils/dates.js';
 import type { Actor } from '../types/express.js';
-import { NotFoundError, ConflictError } from '../utils/AppError.js';
+import { NotFoundError, ConflictError, ValidationError } from '../utils/AppError.js';
+
+function requirePositivePrices(cost: number, cash: number): void {
+  if (!(cost > 0) || !(cash > 0)) throw new ValidationError('PRICE_REQUIRED', 'Selling price and cost price must both be more than zero');
+}
 
 interface CreateProductInput {
   readonly categoryId: string;
@@ -51,6 +55,7 @@ export class ProductService {
     const dup = await this.repo.findByModelCode(input.modelCode);
     if (dup) throw new ConflictError('MODEL_CODE_TAKEN', `Model code "${input.modelCode}" already exists`);
 
+    requirePositivePrices(input.costPrice, input.cashPrice);
     const now = this.clock.nowIso();
     const id = this.ids.next();
     const row = {
@@ -110,6 +115,7 @@ export class ProductService {
       if (dup) throw new ConflictError('MODEL_CODE_TAKEN', `Model code "${input.modelCode}" already exists`);
     }
 
+    requirePositivePrices(input.costPrice ?? existing.cost_price, input.cashPrice ?? existing.cash_price);
     const now = this.clock.nowIso();
     const updated = {
       ...existing,

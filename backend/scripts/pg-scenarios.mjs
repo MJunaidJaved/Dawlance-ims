@@ -285,4 +285,15 @@ export async function runScenarios({ call, check, pool, assert }) {
     const cashCollected = o.collections.filter(c => c.method === 'cash').reduce((s, c) => s + c.amount, 0);
     assert.equal(cashIn, cashCollected, 'day-closing cash = dashboard cash collected');
   });
+
+  await check('PRODUCT PRICES: the API and the database both refuse a zero price', async () => {
+    const base = { categoryId: 'cat1', modelCode: 'Z-1', name: 'Zero', isSerialized: false };
+    assert.equal((await call('POST', '/api/products', { ...base, costPrice: 0, cashPrice: 100 })).status, 400);
+    assert.equal((await call('POST', '/api/products', { ...base, costPrice: 100, cashPrice: 0 })).status, 400);
+    const ok = await call('POST', '/api/products', { ...base, costPrice: 80, cashPrice: 100 });
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    assert.equal((await call('PUT', `/api/products/${ok.body.data.id}`, { cashPrice: 0 })).status, 400);
+    await assert.rejects(pool.query(`UPDATE products SET cost_price = 0 WHERE id = $1`, [ok.body.data.id]), /products_prices_positive/);
+    await assert.rejects(pool.query(`INSERT INTO products (id, category_id, model_code, name, cost_price, cash_price, created_at, updated_at) VALUES ('bad','cat1','BAD','Bad',0,1,'x','x')`), /products_prices_positive/);
+  });
 }

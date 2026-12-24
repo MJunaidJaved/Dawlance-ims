@@ -14,6 +14,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { v5 as uuidv5 } from 'uuid';
+import { PLACEHOLDER_PRICE_PAISA } from './default-price.js';
 import { openDatabase, type Db } from '../db/connection.js';
 import { runMigrations } from '../db/migrate.js';
 
@@ -147,7 +148,7 @@ export function seedCatalog(db: Db, dryRun = false, activate = ACTIVATE_DEFAULT)
        cost_price, cash_price, min_cash_price, reorder_level, is_active, image_filename,
        product_type, inverter_type, original_price, warranty, specs, url,
        catalog_product_id, created_at, updated_at)
-     VALUES (?, ?, 'Dawlance', ?, ?, ?, 0, ?, NULL, 0, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, 'Dawlance', ?, ?, ?, ?, ?, NULL, 0, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
 
   // model codes shared by several catalog entries (colour variants)
@@ -205,7 +206,8 @@ export function seedCatalog(db: Db, dryRun = false, activate = ACTIVATE_DEFAULT)
       insProduct.run(
         uuidv5(`product:${p.slug}`, NS), categoryId, code, p.name,
         NON_SERIALIZED.has(leafName) ? 0 : 1,
-        p.listPricePaisa ?? 0,
+        p.listPricePaisa ?? PLACEHOLDER_PRICE_PAISA,   // cost: no profit assumed until a real purchase cost is known
+        p.listPricePaisa ?? PLACEHOLDER_PRICE_PAISA,
         hasPrice ? 1 : 0,                    // unpriced models stay hidden until priced
         leafName,
         inv === true ? 'Inverter' : inv === false ? 'Non-Inverter' : null,
