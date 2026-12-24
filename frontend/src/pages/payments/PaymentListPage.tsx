@@ -57,7 +57,7 @@ export function PaymentListPage() {
     if (!verifyId) return;
     setSaving(true);
     try {
-      await api.post(`/api/payments/${verifyId}/verify`, { status: verifyStatus, notes: verifyNotes });
+      await api.post(`/api/payments/${verifyId}/verify`, { decision: verifyStatus, reason: verifyNotes || undefined });
       addToast('success', `Payment ${verifyStatus}`);
       setVerifyId(null);
       setVerifyNotes('');

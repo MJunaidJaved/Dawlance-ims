@@ -1,3 +1,4 @@
+import { localToday } from '@/utils/format.js';
 import {
   useState, useEffect, useRef, useContext, useCallback, useReducer, memo,
 } from 'react';
@@ -655,7 +656,7 @@ export function SalesPage() {
         ...(payload.saleType === 'cash' ? { paymentMethod: payload.paymentMethod, amountTendered: payload.amountTendered, transactionRef: payload.transactionRef || undefined } : {}),
         customerId: payload.customerId ?? customer?.id ?? null,
         saleType: payload.saleType,
-        saleDate: new Date().toISOString().slice(0, 10),
+        saleDate: localToday(),
         planTemplateId: payload.planTemplateId ?? null,
         advanceAmount: payload.advanceAmount ?? 0,
         notes: null,

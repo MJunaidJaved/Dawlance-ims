@@ -127,6 +127,10 @@ try {
   if (!supabaseUrl || !supabaseAnonKey) throw new Error('SUPABASE_URL and SUPABASE_ANON_KEY are required');
 
   const pg = await import('pg');
+  // Postgres returns SUM()/COUNT() (bigint) and numeric as TEXT, so "9" came back instead of 9 and screens compared
+  // `qty === 0` or added amounts as strings. Money is whole paisa far below 2^53, so numbers are exact.
+  pg.default.types.setTypeParser(20, (v: string) => Number(v));
+  pg.default.types.setTypeParser(1700, (v: string) => Number(v));
   const pool = new pg.default.Pool({
     connectionString: cfg.DATABASE_URL,
     // Every Vercel instance opens its own pool, and many can run at once; Supabase has a fixed connection budget.
@@ -166,6 +170,7 @@ try {
   const { analyticsRoutes } = await import('../src/routes/analytics.routes.js');
   const { dashboardRoutes } = await import('../src/routes/dashboard.routes.js');
   const { createReadCache } = await import('../src/cache/factory.js');
+  const { webCoreRoutes } = await import('../src/web/coreRoutes.js');
   const { ValidationError, ConflictError } = await import('../src/utils/AppError.js');
   const { createCustomerSchema, validateBody } = await import('../src/validators/schemas.js');
   const { cachedGet, invalidateOnWrite } = await import('../src/middlewares/cacheRoute.js');
@@ -362,6 +367,7 @@ try {
 
   app.use('/api/products', productRoutes(productCtrl, guard));
   app.use('/api/analytics', analyticsRoutes(analyticsCtrl, guard));
+  app.use('/api', webCoreRoutes({ driver, uow: asyncUow, ids, clock, guard }));
   app.use('/api/expenses', expenseRoutes(expenseCtrl, guard));
   // Web deploy: the cloud database is backed up by its host, so the in-app backup screen is informational only.
   app.get('/api/backups', (_r: Request, res: Response) => { res.json({ data: { supported: false, backups: [], last_backup_at: null, pending_restore: false, retention: 0 } }); });
@@ -428,8 +434,10 @@ try {
         const br = await tx.get<{ code: string }>('SELECT code FROM branches WHERE id = ?', [actor.branchId]);
         const dev = await tx.get<{ code: string }>('SELECT code FROM devices WHERE id = ?', [actor.deviceId]);
         if (!br || !dev) throw new ValidationError('NOT_CONFIGURED', 'This site has no branch or device set up yet');
+        // document_sequences only allows the known document types, and the desktop already derives customer codes from
+        // the 'sale' counter (S -> C), so the web does the same: codes stay unique and look identical on both sides.
         const seq = await tx.get<{ next_number: number }>(
-          `INSERT INTO document_sequences (device_id, doc_type, next_number) VALUES (?, 'customer', 1)
+          `INSERT INTO document_sequences (device_id, doc_type, next_number) VALUES (?, 'sale', 1)
            ON CONFLICT (device_id, doc_type) DO UPDATE SET next_number = document_sequences.next_number + 1
            RETURNING next_number`,
           [actor.deviceId],

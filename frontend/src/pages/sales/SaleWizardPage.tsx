@@ -1,4 +1,5 @@
-﻿import { useState, useEffect } from 'react';
+import { localToday } from '@/utils/format.js';
+import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FormLayout } from '@/components/shell/PageLayout.js';
 import { Input } from '@/components/base/Input.js';
@@ -106,7 +107,7 @@ export function SaleWizardPage() {
       const payload: Record<string, unknown> = {
         customer_id: customerId,
         sale_type: saleType,
-        sale_date: new Date().toISOString().slice(0, 10),
+        sale_date: localToday(),
         notes: notes || undefined,
         items: items.map(i => ({
           product_id: i.product_id,

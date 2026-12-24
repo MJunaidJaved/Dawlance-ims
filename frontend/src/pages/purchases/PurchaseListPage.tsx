@@ -1,10 +1,10 @@
-﻿import { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageLayout, DetailKV } from '@/components/shell/PageLayout.js';
 import type { TreeGroup } from '@/components/shell/TreeNav.js';
 import { DataTable, type Column } from '@/components/data/DataTable.js';
 import { MoneyDisplay } from '@/components/data/MoneyDisplay.js';
-import { formatDate } from '@/utils/format.js';
+import { formatDate, localToday } from '@/utils/format.js';
 import { useQuery } from '@/hooks/useQuery.js';
 
 interface Purchase { id: string; purchase_no: string; supplier_name: string | null; purchase_date: string; total_amount: number; item_count: number; }
@@ -26,10 +26,10 @@ export function PurchaseListPage() {
   const rows = useMemo(() => {
     let list = Array.isArray(data) ? data : [];
     if (treeFilter === 'today') {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = localToday();
       list = list.filter(p => p.purchase_date === today);
     } else if (treeFilter === 'month') {
-      const ym = new Date().toISOString().slice(0, 7);
+      const ym = localToday().slice(0, 7);
       list = list.filter(p => p.purchase_date.startsWith(ym));
     }
     return list;

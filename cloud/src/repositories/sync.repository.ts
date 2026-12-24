@@ -37,7 +37,8 @@ export class SyncRepository {
 
   /**
    * Stores one pushed row on the caller's transaction. A repeat is harmless: append-only rows are ignored if
-   * present, and an editable row is only overwritten by a NEWER `updated_at`, so a delayed old copy never wins.
+   * their ID is already present (conflict on `id` ONLY: a different record that reuses a unique number, such as a
+   * sale number, must raise an error so the device is told, not be reported as a harmless duplicate and forgotten), and an editable row is only overwritten by a NEWER `updated_at`, so a delayed old copy never wins.
    * sync_log is written by a database trigger, and only when something actually changed.
    */
   async applyRow(
@@ -62,7 +63,7 @@ export class SyncRepository {
     const table = `"${tableName}"`;
 
     if (isAppendOnly(tableName)) {
-      const r = await client.query(`INSERT INTO ${table} (${cols}) VALUES (${marks}) ON CONFLICT DO NOTHING`, vals);
+      const r = await client.query(`INSERT INTO ${table} (${cols}) VALUES (${marks}) ON CONFLICT (id) DO NOTHING`, vals);
       return (r.rowCount ?? 0) > 0 ? 'ok' : 'duplicate';
     }
     const sets = entries.filter(([c]) => c !== 'id').map(([c]) => `"${c}" = EXCLUDED."${c}"`).join(', ');
@@ -70,7 +71,7 @@ export class SyncRepository {
     const r = await client.query(
       sets
         ? `INSERT INTO ${table} (${cols}) VALUES (${marks}) ON CONFLICT (id) DO UPDATE SET ${sets}${guard}`
-        : `INSERT INTO ${table} (${cols}) VALUES (${marks}) ON CONFLICT DO NOTHING`,
+        : `INSERT INTO ${table} (${cols}) VALUES (${marks}) ON CONFLICT (id) DO NOTHING`,
       vals,
     );
     return (r.rowCount ?? 0) > 0 ? 'ok' : 'duplicate';

@@ -12,3 +12,4 @@ import './phase8.test.js';
 import './cache.test.js';
 import './phase9.test.js';
 import './phase10.test.js';
+import './web-money.test.js';

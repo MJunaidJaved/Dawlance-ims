@@ -126,3 +126,8 @@ export const createClosingSchema = z.object({
   countedCash: nonNegInt,
   explanation: z.string().trim().max(500).optional(),
 });
+
+export const verifyPaymentSchema = z.object({
+  decision: z.enum(['verified', 'rejected']),
+  reason: z.string().max(500).nullish().transform(nullToUndef),
+});
