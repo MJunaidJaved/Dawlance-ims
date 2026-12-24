@@ -267,20 +267,33 @@ try {
     }
   });
 
-  // Resolve the real branch id once at boot (single-branch franchise)
+  // Resolve the real branch + device ids once at boot (single-branch franchise)
   const branchRow = await pool.query<{ id: string }>(
     "SELECT id FROM branches WHERE is_active = 1 ORDER BY created_at LIMIT 1",
   );
   const defaultBranchId = branchRow.rows[0]?.id ?? 'web';
-  console.log('[BOOT] default branch:', defaultBranchId);
+  const deviceRow = await pool.query<{ id: string }>(
+    "SELECT id FROM devices WHERE status = 'active' ORDER BY created_at LIMIT 1",
+  );
+  const defaultDeviceId = deviceRow.rows[0]?.id ?? 'web';
+  const userRow = await pool.query<{ id: string }>(
+    "SELECT id FROM users WHERE is_active = 1 ORDER BY created_at LIMIT 1",
+  );
+  const defaultUserId = userRow.rows[0]?.id ?? 'unknown';
+  console.log('[BOOT] default branch:', defaultBranchId, 'device:', defaultDeviceId, 'user:', defaultUserId);
 
   // Auth-protected routes
   app.use('/api', supabaseAuth);
 
-  // Inject the real branchId (the JWT doesn't carry it)
+  // Inject real branchId, deviceId, userId (the Supabase JWT doesn't carry them)
   app.use('/api', (req: Request, _res: Response, next: NextFunction) => {
-    if (req.actor && req.actor.branchId === 'web') {
-      req.actor = { ...req.actor, branchId: defaultBranchId };
+    if (req.actor) {
+      req.actor = {
+        ...req.actor,
+        branchId: req.actor.branchId === 'web' ? defaultBranchId : req.actor.branchId,
+        deviceId: req.actor.deviceId === 'web' ? defaultDeviceId : req.actor.deviceId,
+        userId: defaultUserId,
+      };
     }
     next();
   });
