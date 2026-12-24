@@ -1,7 +1,12 @@
-import { useState, useCallback } from 'react';
+import { useMutation as useTanstackMutation, useQueryClient } from '@tanstack/react-query';
 import { useApi } from './useApi.js';
+import { pathToKey } from './useQuery.js';
 
 type Method = 'post' | 'put' | 'patch' | 'del';
+
+interface MutationOpts {
+  invalidate?: string[];
+}
 
 interface MutationResult<T> {
   mutate: (body?: unknown) => Promise<T | undefined>;
@@ -9,28 +14,35 @@ interface MutationResult<T> {
   error: string | null;
 }
 
-export function useMutation<T>(method: Method, path: string): MutationResult<T> {
+export function useMutation<T>(method: Method, path: string, opts?: MutationOpts): MutationResult<T> {
   const api = useApi();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const qc = useQueryClient();
 
-  const mutate = useCallback(
-    async (body?: unknown): Promise<T | undefined> => {
-      setLoading(true);
-      setError(null);
-      try {
-        const fn = api[method] as (p: string, b?: unknown) => Promise<T>;
-        return await fn(path, body);
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Request failed';
-        setError(msg);
-        return undefined;
-      } finally {
-        setLoading(false);
+  const mutation = useTanstackMutation<T, Error, unknown>({
+    mutationFn: async (body?: unknown) => {
+      const fn = api[method] as (p: string, b?: unknown) => Promise<T>;
+      return fn(path, body);
+    },
+    onSuccess: () => {
+      if (opts?.invalidate) {
+        for (const prefix of opts.invalidate) {
+          qc.invalidateQueries({ queryKey: pathToKey(prefix) });
+        }
       }
     },
-    [api, method, path],
-  );
+  });
 
-  return { mutate, loading, error };
+  const mutate = async (body?: unknown): Promise<T | undefined> => {
+    try {
+      return await mutation.mutateAsync(body);
+    } catch {
+      return undefined;
+    }
+  };
+
+  return {
+    mutate,
+    loading: mutation.isPending,
+    error: mutation.error?.message ?? null,
+  };
 }
