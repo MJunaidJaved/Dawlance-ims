@@ -221,11 +221,11 @@ function VirtualProductGrid({
   /* Responsive columns via ResizeObserver */
   useEffect(() => {
     if (!parentRef.current) return;
+    const mobileQuery = window.matchMedia('(max-width: 768px)');
     const observer = new ResizeObserver(entries => {
+      if (mobileQuery.matches) { setColumns(3); return; }
       const w = entries[0]?.contentRect.width ?? 0;
-      if (w <= 500) setColumns(3);
-      else if (w <= 768) setColumns(4);
-      else setColumns(Math.max(3, Math.min(Math.floor(w / 163), 8)));
+      setColumns(Math.max(3, Math.min(Math.floor(w / 163), 8)));
     });
     observer.observe(parentRef.current);
     return () => observer.disconnect();
