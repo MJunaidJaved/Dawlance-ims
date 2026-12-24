@@ -141,6 +141,7 @@ try {
   const { ProductController } = await import('../src/controllers/product.controller.js');
   const { categoryRoutes } = await import('../src/routes/category.routes.js');
   const { productRoutes } = await import('../src/routes/product.routes.js');
+  const { asyncRoute } = await import('../src/middlewares/asyncRoute.js');
   const { PermissionGuard } = await import('../src/middlewares/permission.js');
   const { buildErrorHandler } = await import('../src/middlewares/errorHandler.js');
   const { JsonLogger } = await import('../src/utils/logger.js');
@@ -266,8 +267,23 @@ try {
     }
   });
 
+  // Resolve the real branch id once at boot (single-branch franchise)
+  const branchRow = await pool.query<{ id: string }>(
+    "SELECT id FROM branches WHERE is_active = 1 ORDER BY created_at LIMIT 1",
+  );
+  const defaultBranchId = branchRow.rows[0]?.id ?? 'web';
+  console.log('[BOOT] default branch:', defaultBranchId);
+
   // Auth-protected routes
   app.use('/api', supabaseAuth);
+
+  // Inject the real branchId (the JWT doesn't carry it)
+  app.use('/api', (req: Request, _res: Response, next: NextFunction) => {
+    if (req.actor && req.actor.branchId === 'web') {
+      req.actor = { ...req.actor, branchId: defaultBranchId };
+    }
+    next();
+  });
 
   // Debug wrapper: log what the category endpoint actually returns
   app.use('/api/categories', (req: Request, res: Response, next: NextFunction) => {
@@ -282,15 +298,56 @@ try {
 
   app.use('/api/products', productRoutes(productCtrl, guard));
 
-  // Stubs for routes not yet on Postgres
-  app.get('/api/inventory/stock', (_r: Request, res: Response) => { res.json({ data: { items: [], total: 0, page: 1, limit: 50 } }); });
+  // Inventory stock — live query against Postgres
+  app.get('/api/inventory/stock', asyncRoute(async (req: Request, res: Response) => {
+    const branchId = req.actor!.branchId;
+    const rows = await driver.all<Record<string, unknown>>(
+      `SELECT
+         s.branch_id, s.product_id, s.qty_on_hand,
+         p.name AS product_name, p.model_code, p.cost_price AS unit_cost,
+         COALESCE(cat.name, '') AS category_name,
+         COALESCE(b.name, '') AS branch_name
+       FROM v_stock_on_hand s
+       JOIN products p ON p.id = s.product_id
+       LEFT JOIN categories cat ON cat.id = p.category_id
+       LEFT JOIN branches b ON b.id = s.branch_id
+       WHERE s.branch_id = ? AND p.deleted_at IS NULL
+       ORDER BY p.name`,
+      [branchId],
+    );
+    res.json({ data: rows });
+  }));
   app.get('/api/installments/templates', (_r: Request, res: Response) => { res.json({ data: [] }); });
-  app.get('/api/dashboard/summary', (_r: Request, res: Response) => {
-    res.json({ data: { today_sales_count: 0, today_sales_amount: 0, outstanding_credit: 0, active_installments: 0, low_stock_count: 0 } });
-  });
+  app.get('/api/dashboard/summary', asyncRoute(async (req: Request, res: Response) => {
+    const branchId = req.actor!.branchId;
+    const lowStock = await driver.get<{ cnt: number }>(
+      `SELECT COUNT(*) AS cnt FROM products p
+       LEFT JOIN v_stock_on_hand s ON s.product_id = p.id AND s.branch_id = ?
+       WHERE p.deleted_at IS NULL AND p.is_active = 1
+         AND COALESCE(s.qty_on_hand, 0) <= COALESCE(p.reorder_level, 5)`,
+      [branchId],
+    );
+    res.json({ data: { today_sales_count: 0, today_sales_amount: 0, outstanding_credit: 0, active_installments: 0, low_stock_count: Number(lowStock?.cnt ?? 0) } });
+  }));
   app.get('/api/dashboard/today-sales', (_r: Request, res: Response) => { res.json({ data: [] }); });
   app.get('/api/dashboard/upcoming-dues', (_r: Request, res: Response) => { res.json({ data: [] }); });
-  app.get('/api/dashboard/low-stock', (_r: Request, res: Response) => { res.json({ data: [] }); });
+  app.get('/api/dashboard/low-stock', asyncRoute(async (req: Request, res: Response) => {
+    const branchId = req.actor!.branchId;
+    const rows = await driver.all<Record<string, unknown>>(
+      `SELECT p.id, p.name, p.model_code, p.reorder_level,
+              COALESCE(s.qty_on_hand, 0) AS qty_on_hand,
+              COALESCE(cat.name, '') AS category_name
+       FROM products p
+       LEFT JOIN v_stock_on_hand s ON s.product_id = p.id AND s.branch_id = ?
+       LEFT JOIN categories cat ON cat.id = p.category_id
+       WHERE p.deleted_at IS NULL AND p.is_active = 1
+         AND COALESCE(s.qty_on_hand, 0) <= COALESCE(p.reorder_level, 5)
+       ORDER BY COALESCE(s.qty_on_hand, 0) ASC
+       LIMIT 20`,
+      [branchId],
+    );
+    res.json({ data: rows });
+  }));
   app.get('/api/dashboard/:widget', (_r: Request, res: Response) => { res.json({ data: [] }); });
   app.get('/api/customers', (_r: Request, res: Response) => { res.json({ data: [] }); });
   app.get('/api/sales', (_r: Request, res: Response) => { res.json({ data: { items: [], total: 0, page: 1, limit: 50 } }); });
