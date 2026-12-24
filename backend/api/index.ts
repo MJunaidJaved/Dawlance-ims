@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { createPublicKey, verify as cryptoVerify, type KeyObject } from 'node:crypto';
 
-console.log('[BOOT] api/index.ts loaded — v7');
+console.log('[BOOT] api/index.ts loaded — v8');
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -238,7 +238,7 @@ try {
 
   // Public endpoints (no auth)
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ data: { status: 'ok', driver: 'postgres', version: 'v7', now: clock.nowIso() } });
+    res.json({ data: { status: 'ok', driver: 'postgres', version: 'v8', now: clock.nowIso() } });
   });
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
