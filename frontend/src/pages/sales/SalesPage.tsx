@@ -594,6 +594,7 @@ export function SalesPage() {
   const [heldInvoices, setHeldInvoices] = useState<HeldInvoice[]>(loadHeld);
   const [showHoldMenu, setShowHoldMenu] = useState(false);
   const [completedSaleNo, setCompletedSaleNo] = useState<string | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
 
   const subtotal = items.reduce(
     (sum, i) => addMoney(sum, mulMoney(i.unit_sale_price as Paisa, i.quantity)),
@@ -708,23 +709,37 @@ export function SalesPage() {
           />
         </div>
 
-        <InvoicePanel
-          customer={customer}
-          onCustomerSelect={setCustomer}
-          onCustomerDeselect={() => setCustomer(null)}
-          items={items}
-          dispatch={dispatch}
-          saleType={saleType}
-          onSaleType={t => { setSaleType(t); setSelectedPlan(null); }}
-          plans={plans}
-          selectedPlan={selectedPlan}
-          onPlanSelect={setSelectedPlan}
-          advance={advance}
-          onAdvance={setAdvance}
-          subtotal={subtotal}
-          onProceed={() => setCheckout(true)}
-        />
+        <div className={`${styles.cartDrawer} ${cartOpen ? styles.cartDrawerOpen : ''}`}>
+          {cartOpen && <div className={styles.cartBackdrop} onClick={() => setCartOpen(false)} />}
+          <InvoicePanel
+            customer={customer}
+            onCustomerSelect={setCustomer}
+            onCustomerDeselect={() => setCustomer(null)}
+            items={items}
+            dispatch={dispatch}
+            saleType={saleType}
+            onSaleType={t => { setSaleType(t); setSelectedPlan(null); }}
+            plans={plans}
+            selectedPlan={selectedPlan}
+            onPlanSelect={setSelectedPlan}
+            advance={advance}
+            onAdvance={setAdvance}
+            subtotal={subtotal}
+            onProceed={() => { setCheckout(true); setCartOpen(false); }}
+          />
+        </div>
       </div>
+
+      <button
+        className={styles.cartFab}
+        onClick={() => setCartOpen(o => !o)}
+        aria-label={cartOpen ? 'Hide cart' : 'Show cart'}
+      >
+        <span className={styles.cartFabIcon}>{cartOpen ? '✕' : '🛒'}</span>
+        {items.length > 0 && !cartOpen && (
+          <span className={styles.cartFabBadge}>{items.length}</span>
+        )}
+      </button>
 
       {/* Recall dropdown */}
       {showHoldMenu && heldInvoices.length > 0 && (

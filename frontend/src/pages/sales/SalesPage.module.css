@@ -198,6 +198,38 @@
   color: var(--color-gray-400);
 }
 
+/* ── Cart drawer wrapper (mobile slide-up, desktop pass-through) ── */
+.cartDrawer {
+  display: contents;
+}
+.cartBackdrop { display: none; }
+
+.cartFab {
+  display: none;
+}
+
+.cartFabIcon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.cartFabBadge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: var(--color-error);
+  color: var(--color-white);
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+}
+
 /* ── Invoice panel ── */
 .invoicePanel {
   width: 320px;
@@ -737,21 +769,73 @@
   .salesPage { background: var(--color-white); }
   .body { flex-direction: column; overflow: auto; }
 
+  /* Cart drawer: slide-up overlay on mobile */
+  .cartDrawer {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    pointer-events: none;
+    transform: translateY(100%);
+    transition: transform 0.25s ease;
+  }
+
+  .cartDrawerOpen {
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+
+  .cartBackdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+  }
+
   .invoicePanel {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
     width: 100%;
     min-width: 100%;
     max-width: 100%;
+    max-height: 85vh;
     border-left: none;
-    border-top: 3px solid var(--color-brand-600, var(--color-primary));
-    max-height: none;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.15);
+    z-index: 1;
   }
 
   .invoiceHeader {
-    background: var(--color-gray-900);
+    background: var(--color-primary);
     padding: 10px 14px;
+    border-radius: 16px 16px 0 0;
   }
 
   .invoiceTitle { font-size: 13px; }
+
+  .cartFab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 250;
+    width: 56px;
+    height: 56px;
+    border-radius: 28px;
+    background: var(--color-primary);
+    color: var(--color-white);
+    border: none;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
+  }
+
+  .cartFab:active {
+    transform: scale(0.92);
+  }
 
   .productArea { min-height: 0; padding: 8px; }
 
@@ -851,5 +935,5 @@
   .customerName { font-size: 14px; }
   .customerPhone { font-size: 13px; }
 
-  .productGrid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .productGrid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
 }
