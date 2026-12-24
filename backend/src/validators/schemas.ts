@@ -120,8 +120,6 @@ export const createSaleReturnSchema = z.object({
 export const createClosingSchema = z.object({
   businessDate: isoDate,
   openingCash: nonNegInt,
-  systemCashIn: nonNegInt,
-  systemCashOut: nonNegInt,
   countedCash: nonNegInt,
   explanation: z.string().trim().max(500).optional(),
 });

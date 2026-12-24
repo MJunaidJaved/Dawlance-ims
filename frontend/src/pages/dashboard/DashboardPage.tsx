@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { bucketHeatmap, changeBps, divMoney, formatBps, hourTotals, formatHour, marginBps, paisa, profitPaisa } from '@dawlance/shared';
+import { bucketHeatmap, changeBps, divMoney, formatBps, hourTotals, formatHour, marginBps, paisa, profitPaisa, sumPaisa } from '@dawlance/shared';
 import { StatCard } from '@/components/data/StatCard.js';
 import { MoneyDisplay } from '@/components/data/MoneyDisplay.js';
 import { DataTable, type Column } from '@/components/data/DataTable.js';
@@ -12,12 +12,15 @@ import { useQuery } from '@/hooks/useQuery.js';
 import { useReportFilters } from '@/hooks/useReportRange.js';
 import { buildSeries, METHOD_LABELS, SALE_TYPE_NAMES } from '@/utils/analytics.js';
 import { formatCompactMoney, formatDate, formatMoney, localToday } from '@/utils/format.js';
-import type { Breakdown, DailyRow, HourRow, Overview, Receivables } from '@/types/analytics.js';
+import type { Breakdown, DailyRow, HourRow, Overview, Snapshot } from '@/types/analytics.js';
 import styles from './DashboardPage.module.css';
 
-interface UpcomingDue { schedule_id: string; plan_id: string; customer_name: string; due_date: string; amount_due: number; seq_no: number }
+interface UpcomingDue { schedule_id: string; plan_id: string; customer_name: string | null; due_date: string; amount_due: number; seq_no: number }
 interface LowStockItem { product_id?: string; id?: string; product_name?: string; name?: string; model_number?: string | null; model_code?: string; category_name: string; qty_on_hand: number }
 
+/** Shown instead of a figure that cannot be split by product (expenses, cash collected). */
+const NA = <span style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-gray-400)' }}>–</span>;
+const NA_NOTE = 'Not shown with a product filter';
 const NUM = (v: number) => <span style={{ fontSize: 22, fontWeight: 700 }}>{v}</span>;
 
 function daysFromToday(dateStr: string): number {
@@ -35,8 +38,8 @@ export function DashboardPage() {
   const trend = useQuery<DailyRow[]>(`/api/analytics/trends?${f.qs()}`);
   const brk = useQuery<Breakdown>(`/api/analytics/breakdown?${f.qs()}&limit=8`);
   const hourly = useQuery<HourRow[]>(`/api/analytics/hourly?${f.qs()}`);
-  const recv = useQuery<Receivables>(`/api/analytics/receivables?asOf=${localToday()}`);
-  const { data: dues, loading: duesLoading } = useQuery<UpcomingDue[]>('/api/dashboard/upcoming-dues');
+  const snap = useQuery<Snapshot>(`/api/analytics/snapshot?asOf=${localToday()}`);
+  const { data: dues, loading: duesLoading } = useQuery<UpcomingDue[]>(`/api/dashboard/upcoming-dues?asOf=${localToday()}`);
   const { data: lowStock, loading: lowLoading } = useQuery<LowStockItem[]>('/api/dashboard/low-stock');
 
   const o = cur.data, p = prev.data;
@@ -44,11 +47,11 @@ export function DashboardPage() {
   const profit = profitPaisa(rev, cost);
   const avg = o && o.totals.sales_count > 0 ? divMoney(paisa(rev), o.totals.sales_count) : 0;
   const prevAvg = p && p.totals.sales_count > 0 ? divMoney(paisa(p.totals.revenue), p.totals.sales_count) : 0;
-  const collected = (o?.collections ?? []).reduce((s, r) => s + r.amount, 0);
-  const prevCollected = (p?.collections ?? []).reduce((s, r) => s + r.amount, 0);
-  const overdue = (recv.data?.plans ?? []).reduce((s, r) => s + r.overdue_amount, 0);
-  const overdueCount = (recv.data?.plans ?? []).filter(r => r.overdue_amount > 0).length;
+  const collected = sumPaisa((o?.collections ?? []).map(r => r.amount));
+  const prevCollected = sumPaisa((p?.collections ?? []).map(r => r.amount));
+  const sn = snap.data;
   const filtered = !!(f.productId || f.categoryId);
+  const netProfit = profitPaisa(profit, o?.expenses.amount ?? 0);
 
   const heat = useMemo(() => bucketHeatmap(hourly.data ?? []), [hourly.data]);
   const hours = useMemo(() => hourTotals(heat), [heat]);
@@ -56,7 +59,7 @@ export function DashboardPage() {
 
   const methodTotals = useMemo(() => {
     const m = new Map<string, number>();
-    for (const r of o?.collections ?? []) m.set(r.method, (m.get(r.method) ?? 0) + r.amount);
+    for (const r of o?.collections ?? []) m.set(r.method, sumPaisa([m.get(r.method) ?? 0, r.amount]));
     return [...m].map(([k, v]) => ({ label: METHOD_LABELS[k] ?? k, value: v })).sort((a, b) => b.value - a.value);
   }, [o?.collections]);
 
@@ -65,7 +68,7 @@ export function DashboardPage() {
   const lowRows = Array.isArray(lowStock) ? lowStock : [];
 
   const dueCols: Column<UpcomingDue>[] = [
-    { key: 'cust', header: 'Customer', render: r => <span style={{ fontSize: 13 }}>{r.customer_name}</span> },
+    { key: 'cust', header: 'Customer', render: r => <span style={{ fontSize: 13 }}>{r.customer_name ?? '–'}</span> },
     { key: 'date', header: 'Due', width: 90, render: r => {
       const d = daysFromToday(r.due_date);
       return <span style={{ color: d < 0 ? 'var(--color-error)' : d <= 3 ? 'var(--color-warning)' : 'inherit', fontWeight: d <= 3 ? 600 : 400, fontSize: 13 }}>{formatDate(r.due_date)}</span>;
@@ -77,7 +80,7 @@ export function DashboardPage() {
     { key: 'amt', header: 'Amount', width: 100, render: r => <MoneyDisplay amount={r.amount_due} color="owed" />, align: 'right' },
   ];
   const stockCols: Column<LowStockItem>[] = [
-    { key: 'name', header: 'Product', render: r => <span style={{ fontSize: 13 }}>{r.product_name ?? r.name}</span> },
+    { key: 'name', header: 'Product', render: r => <span style={{ fontSize: 13 }}>{r.product_name}</span> },
     { key: 'cat', header: 'Category', width: 100, render: r => <span style={{ fontSize: 12, color: 'var(--color-gray-600)' }}>{r.category_name}</span> },
     { key: 'qty', header: 'Stock', width: 60, align: 'center',
       render: r => <span style={{ fontSize: 14, fontWeight: 700, color: r.qty_on_hand <= 0 ? 'var(--color-error)' : 'var(--color-warning)' }}>{r.qty_on_hand}</span> },
@@ -108,23 +111,23 @@ export function DashboardPage() {
                 value={<MoneyDisplay amount={profit} size="kpi" />}
                 footer={`Margin ${formatBps(marginBps(rev, cost))}`} />
               <StatCard loading={loading} label="Expenses" accent="warning"
-                value={<MoneyDisplay amount={o?.expenses.amount ?? 0} size="kpi" color="owed" />}
-                footer={<Delta bps={changeBps(o?.expenses.amount ?? 0, p?.expenses.amount ?? 0)} invert />} />
-              <StatCard loading={loading} label="Net profit" accent={profitPaisa(profit, o?.expenses.amount ?? 0) < 0 ? 'warning' : 'success'}
-                value={<MoneyDisplay amount={profitPaisa(profit, o?.expenses.amount ?? 0)} size="kpi" />}
-                footer="Gross profit minus expenses" />
+                value={filtered ? NA : <MoneyDisplay amount={o?.expenses.amount ?? 0} size="kpi" color="owed" />}
+                footer={filtered ? NA_NOTE : <Delta bps={changeBps(o?.expenses.amount ?? 0, p?.expenses.amount ?? 0)} invert />} />
+              <StatCard loading={loading} label="Net profit" accent={netProfit < 0 ? 'warning' : 'success'}
+                value={filtered ? NA : <MoneyDisplay amount={netProfit} size="kpi" />}
+                footer={filtered ? NA_NOTE : 'Gross profit minus expenses'} />
               <StatCard loading={loading} label="Collected (verified)" accent="success"
-                value={<MoneyDisplay amount={collected} size="kpi" />}
-                footer={<Delta bps={changeBps(collected, prevCollected)} />} />
-              <StatCard loading={loading || recv.loading} label="Outstanding credit" accent="warning"
-                value={<MoneyDisplay amount={o?.receivables.outstanding ?? 0} size="kpi" color="owed" />}
-                footer={`${o?.receivables.customers_owing ?? 0} customers owe`} />
-              <StatCard loading={recv.loading} label="Overdue installments" accent="warning"
-                value={<MoneyDisplay amount={overdue} size="kpi" color="owed" />}
-                footer={`${overdueCount} plans behind`} />
-              <StatCard loading={loading} label="Awaiting verification"
-                value={NUM(o?.pending.pending_count ?? 0)}
-                footer={o && o.pending.pending_count > 0 ? `${formatMoney(o.pending.pending_amount)} not counted yet` : 'Nothing pending'} />
+                value={filtered ? NA : <MoneyDisplay amount={collected} size="kpi" />}
+                footer={filtered ? NA_NOTE : <Delta bps={changeBps(collected, prevCollected)} />} />
+              <StatCard loading={snap.loading} label="Outstanding credit" accent="warning"
+                value={<MoneyDisplay amount={sn?.receivables.outstanding ?? 0} size="kpi" color="owed" />}
+                footer={`${sn?.receivables.customers_owing ?? 0} customers owe`} />
+              <StatCard loading={snap.loading} label="Overdue installments" accent="warning"
+                value={<MoneyDisplay amount={sn?.overdue.overdue_amount ?? 0} size="kpi" color="owed" />}
+                footer={`${sn?.overdue.plans_behind ?? 0} plans behind`} />
+              <StatCard loading={snap.loading} label="Awaiting verification"
+                value={NUM(sn?.pending.pending_count ?? 0)}
+                footer={sn && sn.pending.pending_count > 0 ? `${formatMoney(sn.pending.pending_amount)} not counted yet` : 'Nothing pending'} />
             </Grid>
 
             <Panel title="Revenue over time" right={<span>{filtered ? 'filtered by product/category' : 'all sales'}</span>}>
@@ -165,8 +168,8 @@ export function DashboardPage() {
               onDoubleClick={r => navigate(`/plans/${r.plan_id}`)} emptyMessage="No upcoming dues" />
           </Panel>
           <Panel title="Low stock alerts" right={<span>{lowRows.length} items</span>} pad={false}>
-            <DataTable columns={stockCols} rows={lowRows} rowKey={r => r.product_id ?? r.id ?? ''} loading={lowLoading} pageSize={10}
-              onDoubleClick={r => navigate(`/products/${r.product_id ?? r.id}`)} emptyMessage="Stock levels look good" />
+            <DataTable columns={stockCols} rows={lowRows} rowKey={r => r.product_id} loading={lowLoading} pageSize={10}
+              onDoubleClick={r => navigate(`/products/${r.product_id}`)} emptyMessage="Stock levels look good" />
           </Panel>
         </Grid>
       </div>

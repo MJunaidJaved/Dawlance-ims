@@ -22,8 +22,18 @@ export class AnalyticsController {
     };
   }
 
+  /** Optional `asOf` (the shop's local date, sent by the browser); ignored unless it is a real date. */
+  private asOf(req: Request): string | undefined {
+    const raw = req.query['asOf'];
+    return typeof raw === 'string' && isIsoDate(raw) ? raw : undefined;
+  }
+
   overview = async (req: Request, res: Response): Promise<void> => {
     res.json({ data: await this.service.overview(this.filter(req)) });
+  };
+
+  snapshot = async (req: Request, res: Response): Promise<void> => {
+    res.json({ data: await this.service.snapshot(req.actor!.branchId, this.asOf(req)) });
   };
 
   trends = async (req: Request, res: Response): Promise<void> => {
@@ -44,9 +54,7 @@ export class AnalyticsController {
   };
 
   receivables = async (req: Request, res: Response): Promise<void> => {
-    const asOfRaw = req.query['asOf'];
-    const asOf = typeof asOfRaw === 'string' && isIsoDate(asOfRaw) ? asOfRaw : undefined;
-    res.json({ data: await this.service.receivables(req.actor!.branchId, asOf) });
+    res.json({ data: await this.service.receivables(req.actor!.branchId, this.asOf(req)) });
   };
 
   pendingPayments = async (req: Request, res: Response): Promise<void> => {
@@ -88,6 +96,14 @@ export class AnalyticsController {
     const t = req.query['table'];
     const table = typeof t === 'string' && /^[a-z_]{1,40}$/.test(t) ? t : undefined;
     res.json({ data: await this.service.auditLog(from, to, table, parseLimit(req.query['limit'], 200, 1000), parseOffset(req.query['offset'])) });
+  };
+
+  upcomingDues = async (req: Request, res: Response): Promise<void> => {
+    res.json({ data: await this.service.upcomingDues(req.actor!.branchId, this.asOf(req)) });
+  };
+
+  lowStock = async (req: Request, res: Response): Promise<void> => {
+    res.json({ data: await this.service.lowStock(req.actor!.branchId) });
   };
 
   cashPosition = async (req: Request, res: Response): Promise<void> => {

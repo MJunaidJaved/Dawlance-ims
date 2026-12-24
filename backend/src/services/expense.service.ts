@@ -57,7 +57,9 @@ export class ExpenseService {
     if (existing.voided_at) throw new ConflictError('ALREADY_VOIDED', 'This expense has already been voided');
     const at = this.clock.nowIso();
     await this.uow.run(async tx => {
-      await this.repo.markVoided(id, at, actor.userId, reason, tx);
+      if (!(await this.repo.markVoided(id, at, actor.userId, reason, tx))) {
+        throw new ConflictError('ALREADY_VOIDED', 'This expense has already been voided');
+      }
       await this.audit.write({
         tableName: 'expenses', recordId: id, action: 'update',
         oldValues: existing as unknown as Record<string, unknown>,

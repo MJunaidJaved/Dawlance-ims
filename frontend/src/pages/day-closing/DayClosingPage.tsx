@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { paisa, parseRupeesToPaisa, sumPaisa } from '@dawlance/shared';
+import { parseRupeesToPaisa, sumPaisa } from '@dawlance/shared';
 import { FormLayout } from '@/components/shell/PageLayout.js';
 import { Badge } from '@/components/base/Badge.js';
 import { Input } from '@/components/base/Input.js';
@@ -12,9 +12,9 @@ import { useQuery } from '@/hooks/useQuery.js';
 import { useReportFilters } from '@/hooks/useReportRange.js';
 import { ClosingHistoryView } from '@/pages/reports/reportViews.js';
 import { formatMoney, localToday } from '@/utils/format.js';
-import type { Overview } from '@/types/analytics.js';
+import type { Overview, Snapshot } from '@/types/analytics.js';
 
-interface CashPosition { cash_in: number; expenses_cash: number; supplier_cash: number; refunds_cash: number }
+interface CashPosition { cash_in: number; cash_out: number }
 
 export function DayClosingPage() {
   const api = useApi();
@@ -28,10 +28,11 @@ export function DayClosingPage() {
   const [saving, setSaving] = useState(false);
 
   const { data: ov, loading: ovLoading } = useQuery<Overview>(`/api/analytics/overview?from=${today}&to=${today}`, 15_000);
+  const { data: snap, loading: snapLoading } = useQuery<Snapshot>(`/api/analytics/snapshot?asOf=${today}`, 15_000);
   const { data: cash, loading: cashLoading, refetch } = useQuery<CashPosition>(`/api/analytics/cash-position?date=${today}`, 0);
 
   const cashIn = cash?.cash_in ?? 0;
-  const cashOut = sumPaisa([cash?.expenses_cash ?? 0, cash?.supplier_cash ?? 0, cash?.refunds_cash ?? 0]);
+  const cashOut = cash?.cash_out ?? 0;
   const openingPaisa = parseRupeesToPaisa(opening);
   const countedPaisa = parseRupeesToPaisa(counted);
   const expected = openingPaisa === null ? null : sumPaisa([openingPaisa, cashIn, -cashOut]);
@@ -45,10 +46,8 @@ export function DayClosingPage() {
     try {
       await api.post('/api/closings', {
         businessDate: today,
-        openingCash: paisa(openingPaisa),
-        systemCashIn: paisa(cashIn),
-        systemCashOut: paisa(cashOut),
-        countedCash: paisa(countedPaisa),
+        openingCash: openingPaisa,
+        countedCash: countedPaisa,
         explanation: note.trim() || undefined,
       });
       addToast('success', 'Day closed');
@@ -57,14 +56,14 @@ export function DayClosingPage() {
     } catch { /* api layer shows the reason (e.g. already closed) */ } finally { setSaving(false); }
   }
 
-  const collected = (ov?.collections ?? []).reduce((s, r) => sumPaisa([s, r.amount]), 0);
+  const collected = sumPaisa((ov?.collections ?? []).map(r => r.amount));
 
   return (
     <FormLayout actions={canClose ? [{ label: saving ? 'Closing…' : 'Close Day', primary: true, disabled: saving || difference === null, onClick: handleClose }] : []}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8, marginBottom: 12 }}>
         <StatCard loading={ovLoading} label="Sales today" value={<MoneyDisplay amount={ov?.totals.revenue ?? 0} size="kpi" />} footer={`${ov?.totals.sales_count ?? 0} sales`} />
         <StatCard loading={ovLoading} label="Collected today (all methods)" accent="success" value={<MoneyDisplay amount={collected} size="kpi" />} />
-        <StatCard loading={ovLoading} label="Awaiting verification" accent="warning" value={String(ov?.pending.pending_count ?? 0)} footer="Not counted until verified" />
+        <StatCard loading={snapLoading} label="Awaiting verification" accent="warning" value={String(snap?.pending.pending_count ?? 0)} footer="Not counted until verified" />
       </div>
 
       <div style={{ background: 'var(--color-white)', border: '1px solid var(--color-gray-200)', padding: 14, maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 8 }}>

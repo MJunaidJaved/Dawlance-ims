@@ -1,6 +1,11 @@
 import type { AnalyticsRepository, RangeFilter } from '../repositories/analytics.repository.js';
 import type { ExpenseRepository } from '../repositories/expense.repository.js';
 import type { Clock } from '../utils/dates.js';
+import { addDays, shopToday } from '../utils/dateRange.js';
+
+/** How far ahead the dashboard looks for installments falling due. */
+const UPCOMING_DAYS = 7;
+const DASHBOARD_LIST_LIMIT = 30;
 
 /**
  * Orchestrates read-only report queries. All money stays as integer paisa;
@@ -13,18 +18,24 @@ export class AnalyticsService {
     private readonly clock: Clock,
   ) {}
 
+  /** Everything that depends on the chosen period. */
   async overview(f: RangeFilter) {
-    const [totals, returns, receivables, pending, lowStock, stockValue, expenses] = await Promise.all([
+    const [totals, expenses, collections] = await Promise.all([
       this.repo.totals(f),
-      this.repo.returnsTotal(f.branchId, f.from, f.to),
-      this.repo.receivables(),
-      this.repo.pendingSummary(f.branchId),
-      this.repo.lowStockCount(f.branchId),
-      this.repo.stockValue(f.branchId),
       this.expenseRepo.total(f.branchId, f.from, f.to),
+      this.repo.collections(f.branchId, f.from, f.to),
     ]);
-    const collections = await this.repo.collections(f.branchId, f.from, f.to);
-    return { totals, returns, receivables, pending, expenses, low_stock_count: lowStock, stock_value: stockValue, collections };
+    return { totals, expenses, collections };
+  }
+
+  /** Point-in-time figures that do not depend on a date range, so they are fetched once, not per period. */
+  async snapshot(branchId: string, asOf: string | undefined) {
+    const [receivables, pending, overdue] = await Promise.all([
+      this.repo.receivables(),
+      this.repo.pendingSummary(branchId),
+      this.repo.overdueSummary(branchId, asOf ?? this.today()),
+    ]);
+    return { receivables, pending, overdue };
   }
 
   trends(f: RangeFilter) {
@@ -45,16 +56,16 @@ export class AnalyticsService {
   }
 
   async collections(branchId: string, from: string, to: string) {
-    const [byMethod, byDay, pending] = await Promise.all([
+    const [byMethod, due, collected] = await Promise.all([
       this.repo.collections(branchId, from, to),
-      this.repo.collectionsByDay(branchId, from, to),
-      this.repo.pendingSummary(branchId),
+      this.repo.installmentsDue(branchId, from, to),
+      this.repo.installmentsCollected(branchId, from, to),
     ]);
-    return { by_method: byMethod, by_day: byDay, pending };
+    return { by_method: byMethod, installments_due: due, installments_collected: collected };
   }
 
   async receivables(branchId: string, asOf: string | undefined) {
-    const day = asOf ?? this.clock.today();
+    const day = asOf ?? this.today();
     const [customers, plans, summary] = await Promise.all([
       this.repo.creditCustomers(),
       this.repo.overduePlans(branchId, day),
@@ -97,11 +108,20 @@ export class AnalyticsService {
     return this.repo.auditLog(from, to, tableName, limit, offset);
   }
 
+  upcomingDues(branchId: string, asOf: string | undefined) {
+    return this.repo.upcomingDues(branchId, addDays(asOf ?? this.today(), UPCOMING_DAYS), DASHBOARD_LIST_LIMIT);
+  }
+
+  lowStock(branchId: string) {
+    return this.repo.lowStockItems(branchId, DASHBOARD_LIST_LIMIT);
+  }
+
   cashPosition(branchId: string, date: string) {
     return this.repo.cashPosition(branchId, date);
   }
 
+  /** The shop's calendar date (Pakistan time), used when a request does not say which day it means. */
   today(): string {
-    return this.clock.today();
+    return shopToday(this.clock.nowMs());
   }
 }

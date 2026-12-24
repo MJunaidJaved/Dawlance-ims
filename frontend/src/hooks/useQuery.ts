@@ -7,9 +7,8 @@ const STALE_TIMES: [string, number][] = [
   ['products', 2 * 60_000],
   ['customers', 60_000],
   ['inventory', 90_000],
-  ['dashboard/summary', 30_000],
-  ['dashboard/today', 30_000],
-  ['dashboard/upcoming', 60_000],
+  ['dashboard/', 30_000],
+  ['analytics/', 30_000],
 ];
 
 function resolveStaleTime(path: string): number {

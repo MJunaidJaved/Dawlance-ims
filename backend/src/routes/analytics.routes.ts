@@ -8,6 +8,7 @@ export function analyticsRoutes(ctrl: AnalyticsController, guard: PermissionGuar
   const r = Router();
   const read = guard.require('report.read');
   r.get('/overview', read, asyncRoute(ctrl.overview));
+  r.get('/snapshot', read, asyncRoute(ctrl.snapshot));
   r.get('/trends', read, asyncRoute(ctrl.trends));
   r.get('/breakdown', read, asyncRoute(ctrl.breakdown));
   r.get('/hourly', read, asyncRoute(ctrl.hourly));

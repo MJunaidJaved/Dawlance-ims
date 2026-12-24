@@ -96,14 +96,24 @@ describe('Phase 8 — reports, expenses, closings, returns, sync and backups ove
   it('day closing: rejects the old malformed body, accepts a valid one, refuses a second close', async () => {
     const old = await fetch(`${base}/api/closings`, { method: 'POST', headers: H(token), body: JSON.stringify({ closing_date: '2026-12-24' }) });
     assert.equal(old.status, 400);
-    const body = { businessDate: '2026-12-24', openingCash: 100000, systemCashIn: 500000, systemCashOut: 50000, countedCash: 550000 };
+    // the client may not set what the system says came in/out: extra fields are dropped and the server computes them
+    const body = { businessDate: '2026-12-24', openingCash: 100000, systemCashIn: 999999, countedCash: 100000 };
     const ok = await fetch(`${base}/api/closings`, { method: 'POST', headers: H(token), body: JSON.stringify(body) });
     assert.equal(ok.status, 201);
     const again = await fetch(`${base}/api/closings`, { method: 'POST', headers: H(token), body: JSON.stringify(body) });
     assert.equal(again.status, 409);
     const hist = await (await fetch(`${base}/api/analytics/closing-history`, { headers: H(token) })).json() as { data: Array<{ difference: number }> };
     assert.equal(hist.data.length, 1);
-    assert.equal(hist.data[0]!.difference, 0); // 550000 counted = 100000 + 500000 - 50000
+    assert.equal(hist.data[0]!.difference, 0); // no cash moved today, so counted must equal the opening float
+    assert.equal((hist.data[0] as unknown as { system_cash_in: number }).system_cash_in, 0); // 999999 from the client was ignored
+  });
+
+  it('day closing: a mismatch needs an explanation, enforced on the server', async () => {
+    const body = { businessDate: '2026-12-23', openingCash: 100000, countedCash: 90000 };
+    const r = await fetch(`${base}/api/closings`, { method: 'POST', headers: H(token), body: JSON.stringify(body) });
+    assert.equal(r.status, 400);
+    const ok = await fetch(`${base}/api/closings`, { method: 'POST', headers: H(token), body: JSON.stringify({ ...body, explanation: 'Rs 100 paid to the rickshaw, no slip' }) });
+    assert.equal(ok.status, 201);
   });
 
   it('sale returns: body is validated before it reaches the service', async () => {

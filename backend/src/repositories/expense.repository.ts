@@ -17,11 +17,13 @@ export class ExpenseRepository extends AsyncBaseRepository<ExpenseRow> {
     );
   }
 
-  async markVoided(id: string, at: string, by: string, reason: string, driver: DbDriver = this.driver): Promise<void> {
-    await driver.run(
+  /** Returns false when the expense was already voided (another request got there first). */
+  async markVoided(id: string, at: string, by: string, reason: string, driver: DbDriver = this.driver): Promise<boolean> {
+    const { changes } = await driver.run(
       `UPDATE expenses SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ? AND voided_at IS NULL`,
       [at, by, reason, id],
     );
+    return changes > 0;
   }
 
   async list(branchId: string, from: string, to: string, limit: number): Promise<ExpenseListRow[]> {

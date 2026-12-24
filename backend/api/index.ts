@@ -1,8 +1,8 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
-import { createPublicKey, verify as cryptoVerify, type KeyObject } from 'node:crypto';
+import { createPublicKey, verify as cryptoVerify, type JsonWebKey, type KeyObject } from 'node:crypto';
 
-console.log('[BOOT] api/index.ts loaded — v12');
+console.log('[BOOT] api/index.ts loaded — v13');
 
 // Money helpers — mirrors @dawlance/shared/money.ts exactly.
 // Vercel can't resolve npm workspace packages at runtime, so we inline them.
@@ -159,6 +159,12 @@ try {
   const { AnalyticsService } = await import('../src/services/analytics.service.js');
   const { AnalyticsController } = await import('../src/controllers/analytics.controller.js');
   const { analyticsRoutes } = await import('../src/routes/analytics.routes.js');
+  const { dashboardRoutes } = await import('../src/routes/dashboard.routes.js');
+  const { createReadCache } = await import('../src/cache/factory.js');
+  const { ValidationError } = await import('../src/utils/AppError.js');
+  const { cachedGet, invalidateOnWrite } = await import('../src/middlewares/cacheRoute.js');
+  const { LoginThrottle, LOGIN_WINDOW_MINUTES } = await import('../src/auth/loginThrottle.js');
+  const { LoginAttemptRepository } = await import('../src/repositories/loginAttempt.repository.js');
   const { ExpenseRepository } = await import('../src/repositories/expense.repository.js');
   const { ExpenseService } = await import('../src/services/expense.service.js');
   const { ExpenseController } = await import('../src/controllers/expense.controller.js');
@@ -184,6 +190,10 @@ try {
   const categoryCtrl = new CategoryController(categoryService);
   const productCtrl = new ProductController(productService);
   const guard = new PermissionGuard();
+  const readCache = createReadCache(cfg);
+  const loginThrottle = new LoginThrottle(new LoginAttemptRepository(driver), clock);
+  /** Money data: short TTL as a safety net; every write through this API also invalidates (see invalidateOnWrite). */
+  const CACHE_TTL_SECONDS = 30;
   const expenseRepo = new ExpenseRepository(driver);
   const expenseCtrl = new ExpenseController(new ExpenseService(expenseRepo, asyncAuditWriter, asyncUow, ids, clock), () => clock.today());
   const analyticsCtrl = new AnalyticsController(new AnalyticsService(new AnalyticsRepository(driver), expenseRepo, clock));
@@ -262,14 +272,23 @@ try {
 
   // Public endpoints (no auth)
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ data: { status: 'ok', driver: 'postgres', version: 'v12', now: clock.nowIso() } });
+    res.json({ data: { status: 'ok', driver: 'postgres', version: 'v13', now: clock.nowIso() } });
   });
 
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     try {
-      const { email, password } = req.body as { email?: string; password?: string };
-      if (!email || !password) {
+      const { email, password } = req.body as { email?: unknown; password?: unknown };
+      if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
         res.status(400).json({ error: { code: 'VALIDATION', message: 'Email and password required' } });
+        return;
+      }
+      // Vercel puts the real client address first in x-forwarded-for.
+      const forwarded = req.headers['x-forwarded-for'];
+      const ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim() || req.ip || 'unknown';
+      const throttleKey = LoginThrottle.keyFor(ip, email);
+      if (await loginThrottle.isBlocked(throttleKey)) {
+        res.setHeader('Retry-After', String(LOGIN_WINDOW_MINUTES * 60));
+        res.status(429).json({ error: { code: 'TOO_MANY_ATTEMPTS', message: `Too many failed sign-in attempts. Try again in ${LOGIN_WINDOW_MINUTES} minutes.` } });
         return;
       }
       const sbRes = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
@@ -282,9 +301,12 @@ try {
         error?: string; error_description?: string; msg?: string;
       };
       if (!sbRes.ok || !sbJson.access_token) {
+        // Only a rejected password counts; a Supabase outage (5xx) or its own rate limit (429) must not lock anyone out.
+        if (sbRes.status < 500 && sbRes.status !== 429) await loginThrottle.recordFailure(throttleKey);
         res.status(401).json({ error: { code: 'AUTH_FAILED', message: sbJson.error_description ?? sbJson.msg ?? sbJson.error ?? 'Invalid credentials' } });
         return;
       }
+      await loginThrottle.recordSuccess(throttleKey);
       res.json({ data: { token: sbJson.access_token, user: { id: sbJson.user?.id, email: sbJson.user?.email } } });
     } catch (err) {
       res.status(500).json({ error: { code: 'INTERNAL', message: (err as Error).message } });
@@ -322,16 +344,15 @@ try {
     next();
   });
 
-  // Debug wrapper: log what the category endpoint actually returns
-  app.use('/api/categories', (req: Request, res: Response, next: NextFunction) => {
-    const origJson = res.json.bind(res);
-    res.json = function (body: unknown) {
-      const d = (body as Record<string, unknown>)?.data;
-      console.log('[DEBUG /api/categories]', req.method, 'isArray:', Array.isArray(d), 'type:', typeof d, 'length:', Array.isArray(d) ? d.length : 'N/A');
-      return origJson(body);
-    } as typeof res.json;
-    next();
-  }, categoryRoutes(categoryCtrl, guard));
+  // Any successful write clears this branch's cached reads before the client sees success.
+  app.use('/api', invalidateOnWrite(readCache));
+
+  // Report reads that are safe to serve from cache (each guarded by report.read first).
+  for (const name of ['overview', 'snapshot', 'trends', 'breakdown', 'hourly', 'collections', 'receivables']) {
+    app.use(`/api/analytics/${name}`, guard.require('report.read'), cachedGet(readCache, CACHE_TTL_SECONDS));
+  }
+
+  app.use('/api/categories', categoryRoutes(categoryCtrl, guard));
 
   app.use('/api/products', productRoutes(productCtrl, guard));
   app.use('/api/analytics', analyticsRoutes(analyticsCtrl, guard));
@@ -368,60 +389,8 @@ try {
     );
     res.json({ data: rows });
   }));
-  app.get('/api/dashboard/summary', asyncRoute(async (req: Request, res: Response) => {
-    const branchId = req.actor!.branchId;
-    const lowStock = await driver.get<{ cnt: number }>(
-      `SELECT COUNT(*) AS cnt FROM products p
-       LEFT JOIN v_stock_on_hand s ON s.product_id = p.id AND s.branch_id = ?
-       WHERE p.deleted_at IS NULL AND p.is_active = 1
-         AND COALESCE(s.qty_on_hand, 0) <= COALESCE(p.reorder_level, 5)`,
-      [branchId],
-    );
-    const todaySales = await driver.get<{ cnt: number; total: number }>(
-      `SELECT COUNT(*) AS cnt, COALESCE(SUM(total_payable), 0) AS total
-       FROM sales WHERE branch_id = ? AND sale_date = CURRENT_DATE`,
-      [branchId],
-    );
-    res.json({ data: {
-      today_sales_count: Number(todaySales?.cnt ?? 0),
-      today_sales_amount: Number(todaySales?.total ?? 0),
-      outstanding_credit: 0,
-      active_installments: 0,
-      low_stock_count: Number(lowStock?.cnt ?? 0),
-    } });
-  }));
-  app.get('/api/dashboard/today-sales', asyncRoute(async (req: Request, res: Response) => {
-    const branchId = req.actor!.branchId;
-    const rows = await driver.all<Record<string, unknown>>(
-      `SELECT s.id, s.sale_no, s.sale_type, s.total_payable, s.created_at,
-              c.full_name AS customer_name
-       FROM sales s
-       LEFT JOIN customers c ON c.id = s.customer_id
-       WHERE s.branch_id = ? AND s.sale_date = CURRENT_DATE
-       ORDER BY s.created_at DESC`,
-      [branchId],
-    );
-    res.json({ data: rows });
-  }));
-  app.get('/api/dashboard/upcoming-dues', (_r: Request, res: Response) => { res.json({ data: [] }); });
-  app.get('/api/dashboard/low-stock', asyncRoute(async (req: Request, res: Response) => {
-    const branchId = req.actor!.branchId;
-    const rows = await driver.all<Record<string, unknown>>(
-      `SELECT p.id, p.name, p.model_code, p.reorder_level,
-              COALESCE(s.qty_on_hand, 0) AS qty_on_hand,
-              COALESCE(cat.name, '') AS category_name
-       FROM products p
-       LEFT JOIN v_stock_on_hand s ON s.product_id = p.id AND s.branch_id = ?
-       LEFT JOIN categories cat ON cat.id = p.category_id
-       WHERE p.deleted_at IS NULL AND p.is_active = 1
-         AND COALESCE(s.qty_on_hand, 0) <= COALESCE(p.reorder_level, 5)
-       ORDER BY COALESCE(s.qty_on_hand, 0) ASC
-       LIMIT 20`,
-      [branchId],
-    );
-    res.json({ data: rows });
-  }));
-  app.get('/api/dashboard/:widget', (_r: Request, res: Response) => { res.json({ data: [] }); });
+  // Dashboard lists (same queries the desktop uses) and report reads: cached when Redis is enabled.
+  app.use('/api/dashboard', guard.require('report.read'), cachedGet(readCache, CACHE_TTL_SECONDS), dashboardRoutes(analyticsCtrl));
   app.get('/api/customers', asyncRoute(async (_r: Request, res: Response) => {
     const rows = await driver.all<Record<string, unknown>>(
       `SELECT c.id, c.customer_code, c.full_name, c.phone, c.cnic,
@@ -509,6 +478,29 @@ try {
       return;
     }
 
+    const SALE_TYPES = ['cash', 'credit', 'installment', 'bank_installment'];
+    const isMoney = (n: number): boolean => Number.isInteger(n) && n >= 0;
+    if (!SALE_TYPES.includes(input.saleType)) {
+      res.status(400).json({ error: { code: 'VALIDATION', message: 'Unknown sale type' } });
+      return;
+    }
+    for (const it of input.items) {
+      if (!it.productId || !Number.isInteger(it.quantity) || it.quantity < 1 || it.quantity > 10_000
+        || !isMoney(it.unitCashPrice) || !isMoney(it.unitSalePrice) || !isMoney(it.unitCost) || !isMoney(it.lineDiscount)) {
+        res.status(400).json({ error: { code: 'VALIDATION', message: 'Each item needs a whole quantity of at least 1 and whole-paisa prices' } });
+        return;
+      }
+    }
+
+    const saleId = input.id ?? ids.next();
+
+    // Idempotency: a retry of a sale that already committed gets the same answer, even if its stock is gone now.
+    const existing = await driver.get<{ id: string; sale_no: string }>('SELECT id, sale_no FROM sales WHERE id = ?', [saleId]);
+    if (existing) {
+      res.status(201).json({ data: { id: existing.id, saleNo: existing.sale_no } });
+      return;
+    }
+
     // Look up real unit costs from products (frontend may send 0)
     for (const item of input.items) {
       if (item.unitCost === 0) {
@@ -517,120 +509,126 @@ try {
       }
     }
 
-    // Stock check
-    for (const item of input.items) {
-      const stock = await driver.get<{ qty_on_hand: number }>(
-        'SELECT qty_on_hand FROM v_stock_on_hand WHERE branch_id = ? AND product_id = ?',
-        [actor.branchId, item.productId],
-      );
-      if ((stock?.qty_on_hand ?? 0) < item.quantity) {
-        const p = await driver.get<{ name: string }>('SELECT name FROM products WHERE id = ?', [item.productId]);
-        res.status(400).json({ error: { code: 'INSUFFICIENT_STOCK', message: `Not enough stock for ${p?.name ?? item.productId}. Available: ${stock?.qty_on_hand ?? 0}, requested: ${item.quantity}` } });
-        return;
-      }
-    }
+    let result: { id: string; saleNo: string };
+    try {
+      result = await asyncUow.run(async (tx) => {
+        const br = await tx.get<{ id: string; code: string }>('SELECT id, code FROM branches WHERE id = ?', [actor.branchId]);
+        if (!br) throw new Error('Branch not found');
+        const dev = await tx.get<{ id: string; code: string }>('SELECT id, code FROM devices WHERE id = ?', [actor.deviceId]);
+        if (!dev) throw new Error('Device not found');
+        const now = clock.nowIso();
 
-    const saleId = input.id ?? ids.next();
+        // Two sales of the last unit must not both pass: lock each product (in a fixed order, so
+        // concurrent sales cannot deadlock) until this transaction ends, then check stock.
+        for (const productId of [...new Set(input.items.map(i => i.productId))].sort()) {
+          await tx.run('SELECT pg_advisory_xact_lock(hashtext(?))', [productId]);
+        }
+        for (const item of input.items) {
+          const stock = await tx.get<{ qty_on_hand: number }>(
+            'SELECT qty_on_hand FROM v_stock_on_hand WHERE branch_id = ? AND product_id = ?',
+            [actor.branchId, item.productId],
+          );
+          const onHand = Number(stock?.qty_on_hand ?? 0);
+          if (onHand < item.quantity) {
+            const p = await tx.get<{ name: string }>('SELECT name FROM products WHERE id = ?', [item.productId]);
+            throw new ValidationError('INSUFFICIENT_STOCK', `Not enough stock for ${p?.name ?? item.productId}. Available: ${onHand}, requested: ${item.quantity}`);
+          }
+        }
 
-    // Idempotency
-    const existing = await driver.get<{ id: string; sale_no: string }>('SELECT id, sale_no FROM sales WHERE id = ?', [saleId]);
-    if (existing) {
-      res.status(201).json({ data: { id: existing.id, saleNo: existing.sale_no } });
-      return;
-    }
+        // Document sequence
+        const seqRow = await tx.get<{ next_number: number }>(
+          `INSERT INTO document_sequences (device_id, doc_type, next_number)
+           VALUES (?, 'sale', 1)
+           ON CONFLICT (device_id, doc_type) DO UPDATE SET next_number = document_sequences.next_number + 1
+           RETURNING next_number`,
+          [actor.deviceId],
+        );
+        const saleNo = `${br.code}-${dev.code}-S${(seqRow!.next_number).toString().padStart(6, '0')}`;
 
-    const result = await asyncUow.run(async (tx) => {
-      const br = await tx.get<{ id: string; code: string }>('SELECT id, code FROM branches WHERE id = ?', [actor.branchId]);
-      if (!br) throw new Error('Branch not found');
-      const dev = await tx.get<{ id: string; code: string }>('SELECT id, code FROM devices WHERE id = ?', [actor.deviceId]);
-      if (!dev) throw new Error('Device not found');
-      const now = clock.nowIso();
+        // Compute totals
+        let subtotalCash = paisa(0);
+        let totalPayable = paisa(0);
+        const itemRows: Array<{
+          id: string; sale_id: string; product_id: string; stock_unit_id: string | null;
+          quantity: number; unit_cash_price: number; unit_sale_price: number;
+          unit_cost: number; line_discount: number; line_total: number;
+        }> = [];
 
-      // Document sequence
-      const seqRow = await tx.get<{ next_number: number }>(
-        `INSERT INTO document_sequences (device_id, doc_type, next_number)
-         VALUES (?, 'sale', 1)
-         ON CONFLICT (device_id, doc_type) DO UPDATE SET next_number = document_sequences.next_number + 1
-         RETURNING next_number`,
-        [actor.deviceId],
-      );
-      const saleNo = `${br.code}-${dev.code}-S${(seqRow!.next_number).toString().padStart(6, '0')}`;
+        for (const item of input.items) {
+          const lineTotal = mulMoney(paisa(item.unitSalePrice), item.quantity);
+          const lineCash = mulMoney(paisa(item.unitCashPrice), item.quantity);
+          const lineDiscount = paisa(item.lineDiscount);
+          subtotalCash = addMoney(subtotalCash, lineCash);
+          totalPayable = addMoney(totalPayable, subMoney(lineTotal, lineDiscount));
+          itemRows.push({
+            id: ids.next(),
+            sale_id: saleId,
+            product_id: item.productId,
+            stock_unit_id: item.stockUnitId,
+            quantity: item.quantity,
+            unit_cash_price: item.unitCashPrice,
+            unit_sale_price: item.unitSalePrice,
+            unit_cost: item.unitCost,
+            line_discount: item.lineDiscount,
+            line_total: subMoney(lineTotal, lineDiscount),
+          });
+        }
 
-      // Compute totals
-      let subtotalCash = paisa(0);
-      let totalPayable = paisa(0);
-      const itemRows: Array<{
-        id: string; sale_id: string; product_id: string; stock_unit_id: string | null;
-        quantity: number; unit_cash_price: number; unit_sale_price: number;
-        unit_cost: number; line_discount: number; line_total: number;
-      }> = [];
+        const discountAmount = paisa(input.discountAmount ?? 0);
+        totalPayable = subMoney(totalPayable, discountAmount);
+        const markupAmount = subMoney(totalPayable, subtotalCash);
 
-      for (const item of input.items) {
-        const lineTotal = mulMoney(paisa(item.unitSalePrice), item.quantity);
-        const lineCash = mulMoney(paisa(item.unitCashPrice), item.quantity);
-        const lineDiscount = paisa(item.lineDiscount);
-        subtotalCash = addMoney(subtotalCash, lineCash);
-        totalPayable = addMoney(totalPayable, subMoney(lineTotal, lineDiscount));
-        itemRows.push({
-          id: ids.next(),
-          sale_id: saleId,
-          product_id: item.productId,
-          stock_unit_id: item.stockUnitId,
-          quantity: item.quantity,
-          unit_cash_price: item.unitCashPrice,
-          unit_sale_price: item.unitSalePrice,
-          unit_cost: item.unitCost,
-          line_discount: item.lineDiscount,
-          line_total: subMoney(lineTotal, lineDiscount),
-        });
-      }
-
-      const discountAmount = paisa(input.discountAmount ?? 0);
-      totalPayable = subMoney(totalPayable, discountAmount);
-      const markupAmount = subMoney(totalPayable, subtotalCash);
-
-      // Insert sale
-      await tx.run(
-        `INSERT INTO sales (id, sale_no, branch_id, customer_id, sale_type, sale_date, salesperson_id,
-         subtotal_cash_price, discount_amount, discount_approved_by, markup_amount, total_payable,
-         bank_name, bank_fee_amount, plan_template_id, is_opening_balance, import_batch_id,
-         notes, created_by, device_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [saleId, saleNo, actor.branchId, input.customerId ?? null, input.saleType,
-         input.saleDate, actor.userId, subtotalCash, discountAmount, null,
-         markupAmount, totalPayable, null, 0, input.planTemplateId ?? null,
-         0, null, input.notes ?? null, actor.userId, actor.deviceId, now],
-      );
-
-      // Insert items + stock movements
-      for (const ir of itemRows) {
+        // Insert sale
         await tx.run(
-          `INSERT INTO sale_items (id, sale_id, product_id, stock_unit_id, quantity,
-           unit_cash_price, unit_sale_price, unit_cost, line_discount, line_total)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [ir.id, ir.sale_id, ir.product_id, ir.stock_unit_id, ir.quantity,
-           ir.unit_cash_price, ir.unit_sale_price, ir.unit_cost, ir.line_discount, ir.line_total],
+          `INSERT INTO sales (id, sale_no, branch_id, customer_id, sale_type, sale_date, salesperson_id,
+           subtotal_cash_price, discount_amount, discount_approved_by, markup_amount, total_payable,
+           bank_name, bank_fee_amount, plan_template_id, is_opening_balance, import_batch_id,
+           notes, created_by, device_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [saleId, saleNo, actor.branchId, input.customerId ?? null, input.saleType,
+           input.saleDate, actor.userId, subtotalCash, discountAmount, null,
+           markupAmount, totalPayable, null, 0, input.planTemplateId ?? null,
+           0, null, input.notes ?? null, actor.userId, actor.deviceId, now],
         );
 
+        // Insert items + stock movements
+        for (const ir of itemRows) {
+          await tx.run(
+            `INSERT INTO sale_items (id, sale_id, product_id, stock_unit_id, quantity,
+             unit_cash_price, unit_sale_price, unit_cost, line_discount, line_total)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [ir.id, ir.sale_id, ir.product_id, ir.stock_unit_id, ir.quantity,
+             ir.unit_cash_price, ir.unit_sale_price, ir.unit_cost, ir.line_discount, ir.line_total],
+          );
+
+          await tx.run(
+            `INSERT INTO stock_movements (id, branch_id, product_id, stock_unit_id, qty_change,
+             movement_type, ref_type, ref_id, unit_cost, reason, approved_by, created_by, device_id, created_at)
+             VALUES (?, ?, ?, ?, ?, 'sale', 'sale', ?, ?, NULL, NULL, ?, ?, ?)`,
+            [ids.next(), actor.branchId, ir.product_id, ir.stock_unit_id, -ir.quantity,
+             saleId, ir.unit_cost, actor.userId, actor.deviceId, now],
+          );
+        }
+
+        // Audit log
         await tx.run(
-          `INSERT INTO stock_movements (id, branch_id, product_id, stock_unit_id, qty_change,
-           movement_type, ref_type, ref_id, unit_cost, reason, approved_by, created_by, device_id, created_at)
-           VALUES (?, ?, ?, ?, ?, 'sale', 'sale', ?, ?, NULL, NULL, ?, ?, ?)`,
-          [ids.next(), actor.branchId, ir.product_id, ir.stock_unit_id, -ir.quantity,
-           saleId, ir.unit_cost, actor.userId, actor.deviceId, now],
+          `INSERT INTO audit_log (id, table_name, record_id, action, new_values, user_id, device_id, created_at)
+           VALUES (?, 'sales', ?, 'insert', ?, ?, ?, ?)`,
+          [ids.next(), saleId, JSON.stringify({ sale_no: saleNo, total_payable: totalPayable, items: itemRows.length }),
+           actor.userId, actor.deviceId, now],
         );
+
+        return { id: saleId, saleNo };
+      });
+    } catch (err) {
+      // Two identical submits can both pass the check above; the loser hits the primary key.
+      // The sale already exists, so answer exactly as the idempotency check would.
+      if ((err as { code?: string }).code === '23505') {
+        const dup = await driver.get<{ id: string; sale_no: string }>('SELECT id, sale_no FROM sales WHERE id = ?', [saleId]);
+        if (dup) { res.status(201).json({ data: { id: dup.id, saleNo: dup.sale_no } }); return; }
       }
-
-      // Audit log
-      await tx.run(
-        `INSERT INTO audit_log (id, table_name, record_id, action, new_values, user_id, device_id, created_at)
-         VALUES (?, 'sales', ?, 'insert', ?, ?, ?, ?)`,
-        [ids.next(), saleId, JSON.stringify({ sale_no: saleNo, total_payable: totalPayable, items: itemRows.length }),
-         actor.userId, actor.deviceId, now],
-      );
-
-      return { id: saleId, saleNo };
-    });
+      throw err;
+    }
 
     res.status(201).json({ data: result });
   }));
@@ -643,7 +641,7 @@ try {
               p.needs_verification, p.purpose,
               c.full_name AS customer_name,
               CASE WHEN p.needs_verification = 0 THEN 1
-                   WHEN EXISTS(SELECT 1 FROM payment_verifications pv WHERE pv.payment_id = p.id AND pv.status = 'verified') THEN 1
+                   WHEN (SELECT pv.decision FROM payment_verifications pv WHERE pv.payment_id = p.id ORDER BY pv.decided_at DESC LIMIT 1) = 'verified' THEN 1
                    ELSE 0 END AS verified
        FROM payments p
        LEFT JOIN customers c ON c.id = p.customer_id
@@ -655,10 +653,17 @@ try {
     res.json({ data: rows });
   }));
 
-  // Catch-all — empty data instead of 404
+  // The web build has no cloud sync (it talks to the cloud database directly).
+  app.get('/api/sync/status', (_r: Request, res: Response) => {
+    res.json({ data: { connection: 'not_configured', configured: false, outbox_count: 0, failing_count: 0, last_push: null, last_pull: null, last_error: null, conflict_count: 0 } });
+  });
+  app.get('/api/sync/conflicts', (_r: Request, res: Response) => { res.json({ data: [] }); });
+
+  // Anything not implemented on the web build. Reads return empty lists; writes are refused so the app
+  // never reports a save that did not happen.
   app.all('/api/*', (req: Request, res: Response) => {
-    console.log('[STUB]', req.method, req.path);
-    res.json({ data: req.method === 'GET' ? [] : {} });
+    if (req.method === 'GET') { res.json({ data: [] }); return; }
+    res.status(501).json({ error: { code: 'NOT_AVAILABLE_ON_WEB', message: 'This action is not available in the web version yet. Use the desktop app on the branch PC.' } });
   });
 
   // Error handler — expose message on Vercel for debugging

@@ -4,7 +4,6 @@ import styles from './charts.module.css';
 
 /** Categorical slots 1..6 from the validated reference palette (fixed order, never cycled). */
 export const SERIES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#6a4ce2'];
-export const INK = '#1B3A5C';
 
 export interface Point { readonly label: string; readonly value: number; readonly sub?: string }
 

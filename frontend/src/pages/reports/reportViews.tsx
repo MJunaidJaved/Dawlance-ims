@@ -15,7 +15,7 @@ import {
 } from '@/utils/analytics.js';
 import { formatCompactMoney, formatDate, formatDateTime, formatMoney, localToday } from '@/utils/format.js';
 import type {
-  AuditRow, Breakdown, ClosingRow, CollectionsReport, DailyRow, PendingPayment, Receivables,
+  AuditRow, Breakdown, ClosingRow, CollectionsReport, DailyRow, PendingPayment, Receivables, Snapshot,
   StockMovement, StockStatementRow, SupplierPayable, TopProduct,
 } from '@/types/analytics.js';
 
@@ -125,11 +125,22 @@ export function OverdueView({ f }: V) {
 
 export function CollectionsView({ f }: V) {
   const { data, loading } = useQuery<CollectionsReport>(`/api/analytics/collections?${f.qs()}`);
-  const days = rowsOf(data?.by_day ?? null);
+  const { data: snap } = useQuery<Snapshot>(`/api/analytics/snapshot?asOf=${localToday()}`);
   const methods = rowsOf(data?.by_method ?? null);
+
+  // One row per shop day: what fell due, and what was collected (a day can arrive as two partial rows).
+  const byDate = new Map<string, { date: string; due: number[]; got: number[] }>();
+  const slot = (date: string) => byDate.get(date) ?? (byDate.set(date, { date, due: [], got: [] }), byDate.get(date)!);
+  for (const r of rowsOf(data?.installments_due ?? null)) slot(r.date).due.push(r.amount);
+  for (const r of rowsOf(data?.installments_collected ?? null)) slot(r.date).got.push(r.amount);
+  const days = [...byDate.values()].sort((a, b) => (a.date < b.date ? -1 : 1))
+    .map(d => ({ date: d.date, expected: sumPaisa(d.due), collected: sumPaisa(d.got) }));
+
   const exp = sumPaisa(days.map(d => d.expected)), col = sumPaisa(days.map(d => d.collected));
   const byMethod = new Map<string, number>();
   for (const m of methods) byMethod.set(m.method, sumPaisa([byMethod.get(m.method) ?? 0, m.amount]));
+  const byPurpose = new Map<string, number>();
+  for (const m of methods) byPurpose.set(m.purpose, sumPaisa([byPurpose.get(m.purpose) ?? 0, m.amount]));
   const cols: ReportColumn<(typeof days)[number]>[] = [
     { key: 'd', header: 'Date', render: r => formatDate(r.date), csv: r => r.date, footer: 'Total', footerCsv: 'TOTAL' },
     { key: 'e', header: 'Installments due', align: 'right', render: r => money(r.expected), csv: r => dec(r.expected), footer: formatMoney(exp), footerCsv: dec(exp) },
@@ -142,13 +153,12 @@ export function CollectionsView({ f }: V) {
           <BarList rows={[...byMethod].map(([k, v]) => ({ label: METHOD_LABELS[k] ?? k, value: v })).sort((a, b) => b.value - a.value)} formatValue={formatMoney} />
         </Panel>
         <Panel title="Collected by purpose">
-          <BarList color="#00b894" rows={Object.entries(methods.reduce<Record<string, number>>((m, r) => ({ ...m, [r.purpose]: sumPaisa([m[r.purpose] ?? 0, r.amount]) }), {}))
-            .map(([k, v]) => ({ label: PURPOSE_LABELS[k] ?? k, value: v })).sort((a, b) => b.value - a.value)} formatValue={formatMoney} />
+          <BarList color="#00b894" rows={[...byPurpose].map(([k, v]) => ({ label: PURPOSE_LABELS[k] ?? k, value: v })).sort((a, b) => b.value - a.value)} formatValue={formatMoney} />
         </Panel>
       </Grid>
-      {data && data.pending.pending_count > 0 && (
+      {snap && snap.pending.pending_count > 0 && (
         <div style={{ fontSize: 12, color: 'var(--color-warning)' }}>
-          {data.pending.pending_count} online payment(s) worth {formatMoney(data.pending.pending_amount)} are awaiting verification and are not counted above.
+          {snap.pending.pending_count} online payment(s) worth {formatMoney(snap.pending.pending_amount)} are awaiting verification and are not counted above.
         </div>
       )}
       <ReportTable columns={cols} rows={days} rowKey={r => r.date} loading={loading} filename={fname('Collections', f)} emptyMessage="No installments due or collected in this period" />

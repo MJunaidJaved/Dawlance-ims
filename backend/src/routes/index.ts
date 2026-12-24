@@ -26,7 +26,6 @@ import type { ClosingController } from '../controllers/closing.controller.js';
 import type { DataImportController } from '../controllers/dataImport.controller.js';
 import type { AttachmentController } from '../controllers/attachment.controller.js';
 import type { ReportController } from '../controllers/report.controller.js';
-import type { DashboardController } from '../controllers/dashboard.controller.js';
 import type { PermissionGuard } from '../middlewares/permission.js';
 import type { RequestHandler } from 'express';
 import { authRoutes } from './auth.routes.js';
@@ -93,7 +92,6 @@ export interface RoutesDeps {
   readonly dataImportCtrl: DataImportController;
   readonly attachmentCtrl: AttachmentController;
   readonly reportCtrl: ReportController;
-  readonly dashboardCtrl: DashboardController;
   readonly analyticsCtrl: AnalyticsController;
   readonly expenseCtrl: ExpenseController;
   readonly backupCtrl?: BackupController | undefined;
@@ -134,7 +132,7 @@ export function buildRoutes(deps: RoutesDeps): Router {
   api.use('/imports', dataImportRoutes(deps.dataImportCtrl, deps.guard));
   api.use('/attachments', attachmentRoutes(deps.attachmentCtrl, deps.guard));
   api.use('/reports', reportRoutes(deps.reportCtrl, deps.guard));
-  api.use('/dashboard', deps.guard.require('report.read'), dashboardRoutes(deps.dashboardCtrl));
+  api.use('/dashboard', deps.guard.require('report.read'), dashboardRoutes(deps.analyticsCtrl));
   api.use('/analytics', analyticsRoutes(deps.analyticsCtrl, deps.guard));
   api.use('/expenses', expenseRoutes(deps.expenseCtrl, deps.guard));
   if (deps.backupCtrl) api.use('/backups', backupRoutes(deps.backupCtrl, deps.guard));

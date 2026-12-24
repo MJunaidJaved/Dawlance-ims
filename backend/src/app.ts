@@ -43,7 +43,6 @@ import { ClosingRepository } from './repositories/closing.repository.js';
 import { DataImportRepository } from './repositories/dataImport.repository.js';
 import { AttachmentRepository } from './repositories/attachment.repository.js';
 import { ReportRepository } from './repositories/report.repository.js';
-import { DashboardRepository } from './repositories/dashboard.repository.js';
 import { AnalyticsRepository } from './repositories/analytics.repository.js';
 import { AnalyticsService } from './services/analytics.service.js';
 import { AnalyticsController } from './controllers/analytics.controller.js';
@@ -112,7 +111,6 @@ import { ClosingController } from './controllers/closing.controller.js';
 import { DataImportController } from './controllers/dataImport.controller.js';
 import { AttachmentController } from './controllers/attachment.controller.js';
 import { ReportController } from './controllers/report.controller.js';
-import { DashboardController } from './controllers/dashboard.controller.js';
 import { buildRoutes } from './routes/index.js';
 import { seedCatalog } from './data/seed-catalog.js';
 import { mountCatalogImages } from './services/catalog-images.js';
@@ -196,7 +194,6 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
   const dataImportRepo = new DataImportRepository(deps.db);
   const attachmentRepo = new AttachmentRepository(deps.db);
   const reportRepo = new ReportRepository(deps.db);
-  const dashboardRepo = new DashboardRepository(deps.db);
   const analyticsRepo = new AnalyticsRepository(driver);
   const expenseRepo = new ExpenseRepository(driver);
 
@@ -258,13 +255,13 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
   const adjustmentCtrl = new AdjustmentController(adjustmentService);
   const saleReturnCtrl = new SaleReturnController(saleReturnService);
   const repossessionCtrl = new RepossessionController(repossessionService);
-  const closingCtrl = new ClosingController(closingService);
+  const analyticsService = new AnalyticsService(analyticsRepo, expenseRepo, clock);
+  const closingCtrl = new ClosingController(closingService, analyticsService);
   const dataImportCtrl = new DataImportController(dataImportService);
   const attachmentCtrl = new AttachmentController(attachmentService);
   const reportCtrl = new ReportController(reportService);
-  const dashboardCtrl = new DashboardController(dashboardRepo);
   const expenseService = new ExpenseService(expenseRepo, asyncAuditWriter, asyncUow, ids, clock);
-  const analyticsCtrl = new AnalyticsController(new AnalyticsService(analyticsRepo, expenseRepo, clock));
+  const analyticsCtrl = new AnalyticsController(analyticsService);
   const expenseCtrl = new ExpenseController(expenseService, () => clock.today());
 
   const ctx: AppContext = { db: deps.db, uow, clock, ids, logger, authService, settingsResolver, guard, auditWriter };
@@ -355,7 +352,6 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
     dataImportCtrl,
     attachmentCtrl,
     reportCtrl,
-    dashboardCtrl,
     analyticsCtrl,
     expenseCtrl,
     backupCtrl: deps.backupService ? new BackupController(deps.backupService) : undefined,

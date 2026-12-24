@@ -2,14 +2,6 @@ import { useMemo, useState } from 'react';
 import { type DatePreset, type DateRange, resolveRange, previousRange } from '@dawlance/shared';
 import { localToday } from '@/utils/format.js';
 
-export interface ReportFilters {
-  preset: DatePreset;
-  range: DateRange;
-  prev: DateRange;
-  productId: string;
-  categoryId: string;
-}
-
 /** Shared state for the date-chip bar + product/category filter used on dashboard and reports. */
 export function useReportFilters(initial: DatePreset = 'last7') {
   const [preset, setPreset] = useState<DatePreset>(initial);

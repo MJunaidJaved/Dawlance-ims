@@ -1,15 +1,17 @@
 export interface Totals { sales_count: number; revenue: number; discount: number; cost: number; units: number }
 export interface DailyRow extends Totals { date: string }
 export interface CollectionRow { method: string; purpose: string; payments_count: number; amount: number }
+/** Everything that depends on the chosen period. */
 export interface Overview {
   totals: Totals;
-  returns: { returns_count: number; refund_amount: number };
+  expenses: { entries: number; amount: number };
+  collections: CollectionRow[];
+}
+/** Point-in-time figures that do not depend on a date range. */
+export interface Snapshot {
   receivables: { customers_owing: number; outstanding: number };
   pending: { pending_count: number; pending_amount: number };
-  expenses: { entries: number; amount: number };
-  low_stock_count: number;
-  stock_value: { units: number; value: number };
-  collections: CollectionRow[];
+  overdue: { plans_behind: number; overdue_amount: number };
 }
 export interface TopProduct {
   product_id: string; name: string; model_code: string; category_name: string;
@@ -19,9 +21,10 @@ export interface CategoryRow { category_id: string; category_name: string; units
 export interface SaleTypeRow { sale_type: string; sales_count: number; revenue: number }
 export interface Breakdown { top_products: TopProduct[]; by_category: CategoryRow[]; by_sale_type: SaleTypeRow[] }
 export interface HourRow { hour_key: string; sales_count: number; revenue: number }
-export interface CollectionsDay { date: string; expected: number; collected: number }
+export interface DayAmount { date: string; amount: number }
+/** `installments_collected` can list the same shop day twice; add them with sumPaisa. */
 export interface CollectionsReport {
-  by_method: CollectionRow[]; by_day: CollectionsDay[]; pending: { pending_count: number; pending_amount: number };
+  by_method: CollectionRow[]; installments_due: DayAmount[]; installments_collected: DayAmount[];
 }
 export interface OverduePlan {
   plan_id: string; sale_id: string; sale_no: string; customer_id: string | null; customer_name: string | null;

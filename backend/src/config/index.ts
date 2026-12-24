@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 const isVercel = !!process.env['VERCEL'];
 
+/** `.env` files often carry blank placeholders (KEY=). Treat those as unset. */
+const blankToUndefined = (v: unknown): unknown => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
 const schema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   HOST: z.string().default(isVercel ? '0.0.0.0' : '127.0.0.1'),
@@ -13,8 +16,12 @@ const schema = z.object({
   DB_DRIVER: z.enum(['sqlite', 'postgres']).default('sqlite'),
   DATABASE_URL: z.string().optional(),
   // Branch-PC sync. Leave both unset to run fully offline; Sync Status then reports "not configured".
-  CLOUD_URL: z.string().url().optional(),
-  DEVICE_TOKEN: z.string().min(1).optional(),
+  CLOUD_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  DEVICE_TOKEN: z.preprocess(blankToUndefined, z.string().min(1).optional()),
+  // Web only: optional Upstash Redis read-through cache. Off unless CACHE_ENABLED=1 and both values are set.
+  CACHE_ENABLED: z.preprocess(v => v === '1' || v === 'true', z.boolean()).default(false),
+  UPSTASH_REDIS_REST_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  UPSTASH_REDIS_REST_TOKEN: z.preprocess(blankToUndefined, z.string().min(1).optional()),
   JWT_SECRET: z.string().default('change-me-before-production'),
 }).refine(
   (cfg) => cfg.DB_DRIVER !== 'postgres' || cfg.JWT_SECRET !== 'change-me-before-production',

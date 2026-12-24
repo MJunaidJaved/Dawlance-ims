@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './useAuth.js';
 import { useToast } from './useToast.js';
 import { getApiBase, ROUTES } from '@/utils/constants.js';
@@ -11,6 +12,7 @@ export function useApi() {
   const { token, logout, deviceId } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const request = useCallback(
     async <T>(method: Method, path: string, body?: unknown): Promise<T> => {
@@ -50,9 +52,13 @@ export function useApi() {
         throw err ?? new Error('Request failed');
       }
 
+      // A successful write can change dashboard totals, stock, balances and reports on other screens.
+      // Mark every cached read stale; screens that are open refetch right away.
+      if (method !== 'GET') void queryClient.invalidateQueries();
+
       return json.data as T;
     },
-    [token, deviceId, logout, navigate, addToast],
+    [token, deviceId, logout, navigate, addToast, queryClient],
   );
 
   return useMemo(() => ({

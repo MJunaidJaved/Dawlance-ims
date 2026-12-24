@@ -66,13 +66,13 @@ export const NAV_ITEMS: NavItem[] = [
       { key: 'reports',     label: 'Reports',      path: '/reports' },
       { key: 'expenses',    label: 'Expenses',     path: '/expenses' },
       { key: 'day-closing', label: 'Day Closing',  path: '/day-closing', permission: 'closing.create' },
-      { key: 'import',      label: 'Data Import',  path: '/import',      permission: 'import.create' },
+      { key: 'import',      label: 'Data Import',  path: '/import',      permission: 'import.run' },
       { key: 'sync',        label: 'Sync Status',  path: '/sync' },
     ],
   },
   {
     key: 'settings', label: 'Settings', shortcut: 'Alt+T',
-    permission: 'settings.read',
+    permission: 'setting.read',
     children: [
       { key: 'settings', label: 'Settings', path: '/settings' },
     ],

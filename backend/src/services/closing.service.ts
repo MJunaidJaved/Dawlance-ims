@@ -7,7 +7,8 @@ import type { UnitOfWork } from '../db/transaction.js';
 import type { IdGenerator } from '../utils/id.js';
 import type { Clock } from '../utils/dates.js';
 import type { Actor } from '../types/express.js';
-import { NotFoundError, ConflictError } from '../utils/AppError.js';
+import { addMoney, subMoney, paisa } from '@dawlance/shared';
+import { NotFoundError, ConflictError, ValidationError } from '../utils/AppError.js';
 
 interface CreateClosingInput {
   readonly businessDate: string;
@@ -46,8 +47,11 @@ export class ClosingService {
     const device = this.deviceRepo.findById(actor.deviceId);
     if (!device) throw new NotFoundError('Device', actor.deviceId);
 
-    const expected = input.openingCash + input.systemCashIn - input.systemCashOut;
-    const difference = input.countedCash - expected;
+    const expected = subMoney(addMoney(paisa(input.openingCash), paisa(input.systemCashIn)), paisa(input.systemCashOut));
+    const difference = subMoney(paisa(input.countedCash), expected);
+    if (difference !== 0 && !input.explanation?.trim()) {
+      throw new ValidationError('EXPLANATION_REQUIRED', 'The counted cash does not match the system. Explain the difference before closing.');
+    }
 
     const result = this.uow.run(() => {
       const br = this.branchRepo.findById(actor.branchId);

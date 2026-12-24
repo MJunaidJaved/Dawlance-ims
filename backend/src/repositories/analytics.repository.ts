@@ -1,4 +1,5 @@
 import type { DbDriver } from '../db/driver.js';
+import { SHOP_UTC_OFFSET_MINUTES, addDays, utcWindow } from '../utils/dateRange.js';
 
 /**
  * Read-only reporting queries. Written once against the portable `DbDriver`
@@ -54,7 +55,8 @@ export interface OverduePlanRow {
   next_due_date: string | null;
 }
 
-export interface CollectionsDayRow { date: string; expected: number; collected: number }
+export interface DayAmountRow { date: string; amount: number }
+export interface OverdueSummary { plans_behind: number; overdue_amount: number }
 
 export interface CreditCustomerRow {
   customer_id: string; full_name: string; phone: string | null; balance: number;
@@ -96,7 +98,19 @@ export interface AuditRow {
   user_id: string | null; user_name: string | null; created_at: string;
 }
 
-export interface CashPosition { cash_in: number; expenses_cash: number; supplier_cash: number; refunds_cash: number }
+export interface CashPosition {
+  cash_in: number; cash_out: number; expenses_cash: number; supplier_cash: number; refunds_cash: number;
+}
+
+export interface UpcomingDueRow {
+  schedule_id: string; plan_id: string; customer_name: string | null; due_date: string;
+  seq_no: number; amount_due: number;
+}
+
+export interface LowStockRow {
+  product_id: string; product_name: string; model_code: string; reorder_level: number;
+  qty_on_hand: number; category_name: string;
+}
 
 export interface PendingPaymentRow {
   id: string; receipt_no: string; method: string; amount: number; received_at: string;
@@ -110,6 +124,20 @@ function coerce<T extends object>(row: T, keys: ReadonlyArray<keyof T>): T {
   for (const k of keys) out[k as string] = num(out[k as string]);
   return out as T;
 }
+
+/**
+ * Running total of installments per live plan, oldest due first. Payments are applied oldest-due-first
+ * (same rule as `v_plan_balance` / allocation), so the first row whose running total exceeds the plan's
+ * `total_paid` is the oldest installment that is not fully covered. Takes one parameter: the branch id.
+ */
+const LIVE_PLAN_RUNNING_TOTALS = `cum AS (
+  SELECT isc.id, isc.plan_id, isc.seq_no, isc.due_date, isc.amount_due,
+         SUM(isc.amount_due) OVER (PARTITION BY isc.plan_id ORDER BY isc.due_date, isc.seq_no) AS cum_due
+  FROM installment_schedule isc
+  JOIN installment_plans ip ON ip.id = isc.plan_id
+  JOIN sales s ON s.id = ip.sale_id
+  WHERE ip.status IN ('active', 'defaulted') AND s.branch_id = ?
+    AND NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'sale' AND rv.ref_id = s.id))`;
 
 const NOT_REVERSED_SALE = `NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'sale' AND rv.ref_id = s.id)`;
 
@@ -268,46 +296,54 @@ export class AnalyticsRepository {
 
   /** Verified money collected, grouped by method and purpose. */
   async collections(branchId: string, from: string, to: string): Promise<CollectionRow[]> {
+    const w = utcWindow(from, to);
     const rows = await this.driver.all<CollectionRow>(
       `SELECT ep.method AS method, ep.purpose AS purpose,
               COUNT(*) AS payments_count, SUM(ep.amount) AS amount
        FROM v_effective_payments ep
-       WHERE ep.branch_id = ? AND SUBSTR(ep.received_at, 1, 10) BETWEEN ? AND ?
+       WHERE ep.branch_id = ? AND ep.received_at >= ? AND ep.received_at < ?
          AND ep.is_opening_balance = 0
        GROUP BY ep.method, ep.purpose`,
-      [branchId, from, to],
+      [branchId, w.start, w.end],
     );
     return rows.map(r => coerce(r, ['payments_count', 'amount']));
   }
 
-  /** Installment money expected (schedule due in range) vs collected, per day. */
-  async collectionsByDay(branchId: string, from: string, to: string): Promise<CollectionsDayRow[]> {
-    const expected = await this.driver.all<{ date: string; expected: number }>(
-      `SELECT isc.due_date AS date, SUM(isc.amount_due) AS expected
+  /** Installment money scheduled to fall due, per due date. Reversed sales and dead plans are ignored. */
+  async installmentsDue(branchId: string, from: string, to: string): Promise<DayAmountRow[]> {
+    const rows = await this.driver.all<DayAmountRow>(
+      `SELECT isc.due_date AS date, SUM(isc.amount_due) AS amount
        FROM installment_schedule isc
        JOIN installment_plans ip ON ip.id = isc.plan_id
        JOIN sales s ON s.id = ip.sale_id
        WHERE s.branch_id = ? AND isc.due_date BETWEEN ? AND ?
-         AND ip.status NOT IN ('cancelled', 'restructured')
-       GROUP BY isc.due_date`,
+         AND ip.status NOT IN ('cancelled', 'restructured') AND ${NOT_REVERSED_SALE}
+       GROUP BY isc.due_date ORDER BY isc.due_date`,
       [branchId, from, to],
     );
-    const collected = await this.driver.all<{ date: string; collected: number }>(
-      `SELECT SUBSTR(ep.received_at, 1, 10) AS date, SUM(ep.amount) AS collected
+    return rows.map(r => coerce(r, ['amount']));
+  }
+
+  /**
+   * Installment money collected, per shop day. Payments are stored in UTC, so a payment received after
+   * 19:00 UTC belongs to the next shop day. The result can hold two rows for the same shop day (one per UTC
+   * day that feeds it); the caller adds them with `sumPaisa`, keeping money addition out of the backend.
+   */
+  async installmentsCollected(branchId: string, from: string, to: string): Promise<DayAmountRow[]> {
+    const w = utcWindow(from, to);
+    const rolloverHour = String(24 - SHOP_UTC_OFFSET_MINUTES / 60).padStart(2, '0');
+    const rows = await this.driver.all<{ utc_date: string; next_day: number | string; amount: number }>(
+      `SELECT SUBSTR(ep.received_at, 1, 10) AS utc_date,
+              CASE WHEN SUBSTR(ep.received_at, 12, 2) >= '${rolloverHour}' THEN 1 ELSE 0 END AS next_day,
+              SUM(ep.amount) AS amount
        FROM v_effective_payments ep
-       WHERE ep.branch_id = ? AND SUBSTR(ep.received_at, 1, 10) BETWEEN ? AND ?
+       WHERE ep.branch_id = ? AND ep.received_at >= ? AND ep.received_at < ?
          AND ep.purpose IN ('installment', 'early_settlement') AND ep.is_opening_balance = 0
-       GROUP BY SUBSTR(ep.received_at, 1, 10)`,
-      [branchId, from, to],
+       GROUP BY SUBSTR(ep.received_at, 1, 10), CASE WHEN SUBSTR(ep.received_at, 12, 2) >= '${rolloverHour}' THEN 1 ELSE 0 END
+       ORDER BY utc_date`,
+      [branchId, w.start, w.end],
     );
-    const map = new Map<string, CollectionsDayRow>();
-    for (const e of expected) map.set(e.date, { date: e.date, expected: num(e.expected), collected: 0 });
-    for (const c of collected) {
-      const cur = map.get(c.date) ?? { date: c.date, expected: 0, collected: 0 };
-      cur.collected = num(c.collected);
-      map.set(c.date, cur);
-    }
-    return [...map.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+    return rows.map(r => ({ date: Number(r.next_day) === 1 ? addDays(r.utc_date, 1) : r.utc_date, amount: num(r.amount) }));
   }
 
   async pendingSummary(branchId: string): Promise<PendingSummary> {
@@ -368,41 +404,56 @@ export class AnalyticsRepository {
    */
   async overduePlans(branchId: string, asOf: string): Promise<OverduePlanRow[]> {
     const rows = await this.driver.all<OverduePlanRow>(
-      `WITH cum AS (
-         SELECT isc.plan_id, isc.due_date, isc.amount_due,
-                SUM(isc.amount_due) OVER (PARTITION BY isc.plan_id ORDER BY isc.due_date, isc.seq_no) AS cum_due
-         FROM installment_schedule isc),
+      `WITH ${LIVE_PLAN_RUNNING_TOTALS},
        base AS (
          SELECT ip.id AS plan_id, ip.sale_id, s.sale_no, s.customer_id,
                 c.full_name AS customer_name, c.phone, ip.start_date, ip.installments_count,
                 pb.total_scheduled, pb.total_paid,
-                COALESCE((SELECT SUM(x.amount_due) FROM installment_schedule x
-                           WHERE x.plan_id = ip.id AND x.due_date <= ?), 0) AS due_to_date,
-                (SELECT MIN(cum.due_date) FROM cum
-                  WHERE cum.plan_id = ip.id AND cum.due_date <= ? AND cum.cum_due > pb.total_paid) AS oldest_unpaid_due,
-                (SELECT MIN(cum.due_date) FROM cum
-                  WHERE cum.plan_id = ip.id AND cum.cum_due > pb.total_paid) AS next_due_date
+                COALESCE((SELECT SUM(x.amount_due) FROM cum x WHERE x.plan_id = ip.id AND x.due_date <= ?), 0) AS due_to_date,
+                (SELECT MIN(x.due_date) FROM cum x
+                  WHERE x.plan_id = ip.id AND x.due_date <= ? AND x.cum_due > pb.total_paid) AS oldest_unpaid_due,
+                (SELECT MIN(x.due_date) FROM cum x
+                  WHERE x.plan_id = ip.id AND x.cum_due > pb.total_paid) AS next_due_date
          FROM installment_plans ip
          JOIN sales s ON s.id = ip.sale_id
          LEFT JOIN customers c ON c.id = s.customer_id
          JOIN v_plan_balance pb ON pb.plan_id = ip.id
-         WHERE ip.status IN ('active', 'defaulted') AND s.branch_id = ?)
+         WHERE ip.status IN ('active', 'defaulted') AND s.branch_id = ? AND ${NOT_REVERSED_SALE})
        SELECT base.*,
               CASE WHEN base.due_to_date > base.total_paid
                    THEN base.due_to_date - base.total_paid ELSE 0 END AS overdue_amount
        FROM base
        ORDER BY base.start_date`,
-      [asOf, asOf, branchId],
+      [branchId, asOf, asOf, branchId],
     );
     return rows.map(r => coerce(r, ['installments_count', 'total_scheduled', 'total_paid', 'due_to_date', 'overdue_amount']));
+  }
+
+  /** How many plans are behind and by how much in total, summed in SQL (no per-plan rows to ship). */
+  async overdueSummary(branchId: string, asOf: string): Promise<OverdueSummary> {
+    const row = await this.driver.get<OverdueSummary>(
+      `SELECT COUNT(*) AS plans_behind, COALESCE(SUM(t.behind), 0) AS overdue_amount
+       FROM (SELECT CASE WHEN due.due_to_date > pb.total_paid THEN due.due_to_date - pb.total_paid ELSE 0 END AS behind
+             FROM installment_plans ip
+             JOIN sales s ON s.id = ip.sale_id
+             JOIN v_plan_balance pb ON pb.plan_id = ip.id
+             JOIN (SELECT isc.plan_id, SUM(isc.amount_due) AS due_to_date
+                   FROM installment_schedule isc WHERE isc.due_date <= ? GROUP BY isc.plan_id) due ON due.plan_id = ip.id
+             WHERE ip.status IN ('active', 'defaulted') AND s.branch_id = ?
+               AND NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'sale' AND rv.ref_id = s.id)) t
+       WHERE t.behind > 0`,
+      [asOf, branchId],
+    );
+    return coerce(row ?? { plans_behind: 0, overdue_amount: 0 }, ['plans_behind', 'overdue_amount']);
   }
 
   async stockMovements(
     branchId: string, from: string, to: string,
     opts: { type?: string | undefined; productId?: string | undefined; categoryId?: string | undefined; limit: number; offset: number },
   ): Promise<StockMovementRow[]> {
-    const params: unknown[] = [branchId, from, to];
-    let where = `m.branch_id = ? AND SUBSTR(m.created_at, 1, 10) BETWEEN ? AND ?`;
+    const w = utcWindow(from, to);
+    const params: unknown[] = [branchId, w.start, w.end];
+    let where = `m.branch_id = ? AND m.created_at >= ? AND m.created_at < ?`;
     if (opts.type) { where += ' AND m.movement_type = ?'; params.push(opts.type); }
     if (opts.productId) { where += ' AND m.product_id = ?'; params.push(opts.productId); }
     if (opts.categoryId) { where += ' AND p.category_id = ?'; params.push(opts.categoryId); }
@@ -428,7 +479,7 @@ export class AnalyticsRepository {
     opts: { productId?: string | undefined; categoryId?: string | undefined },
   ): Promise<StockStatementRow[]> {
     const sum = (types: string[]): string =>
-      `COALESCE(SUM(CASE WHEN SUBSTR(m.created_at, 1, 10) BETWEEN ? AND ? AND m.movement_type IN (${types.map(t => `'${t}'`).join(',')}) THEN m.qty_change ELSE 0 END), 0)`;
+      `COALESCE(SUM(CASE WHEN m.created_at >= ? AND m.created_at < ? AND m.movement_type IN (${types.map(t => `'${t}'`).join(',')}) THEN m.qty_change ELSE 0 END), 0)`;
     const groups: string[][] = [
       ['opening', 'purchase'],
       ['sale'],
@@ -438,14 +489,15 @@ export class AnalyticsRepository {
       ['damage'],
       ['adjustment', 'return_to_supplier', 'reversal'],
     ];
+    const w = utcWindow(from, to);
     const p: unknown[] = [];
-    // opening balance before range
-    const openingExpr = `COALESCE(SUM(CASE WHEN SUBSTR(m.created_at, 1, 10) < ? THEN m.qty_change ELSE 0 END), 0)`;
-    p.push(from);
-    const exprs = groups.map(g => { p.push(from, to); return sum(g); });
-    // closing = everything up to `to`
-    const closingExpr = `COALESCE(SUM(CASE WHEN SUBSTR(m.created_at, 1, 10) <= ? THEN m.qty_change ELSE 0 END), 0)`;
-    p.push(to);
+    // opening balance before the first shop day
+    const openingExpr = `COALESCE(SUM(CASE WHEN m.created_at < ? THEN m.qty_change ELSE 0 END), 0)`;
+    p.push(w.start);
+    const exprs = groups.map(g => { p.push(w.start, w.end); return sum(g); });
+    // closing = everything up to the end of the last shop day
+    const closingExpr = `COALESCE(SUM(CASE WHEN m.created_at < ? THEN m.qty_change ELSE 0 END), 0)`;
+    p.push(w.end);
     p.push(branchId);
     let where = `m.branch_id = ? AND NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'stock_movement' AND rv.ref_id = m.id)`;
     if (opts.productId) { where += ' AND m.product_id = ?'; p.push(opts.productId); }
@@ -511,6 +563,7 @@ export class AnalyticsRepository {
        JOIN sales s ON s.id = sr.sale_id
        LEFT JOIN customers c ON c.id = s.customer_id
        WHERE s.branch_id = ? AND sr.return_date BETWEEN ? AND ?
+         AND NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'sale_return' AND rv.ref_id = sr.id)
        ORDER BY sr.return_date DESC, sr.created_at DESC
        LIMIT ?`,
       [branchId, from, to, limit],
@@ -518,19 +571,10 @@ export class AnalyticsRepository {
     return rows.map(r => coerce(r, ['refund_amount']));
   }
 
-  async returnsTotal(branchId: string, from: string, to: string): Promise<{ returns_count: number; refund_amount: number }> {
-    const row = await this.driver.get<{ returns_count: number; refund_amount: number }>(
-      `SELECT COUNT(*) AS returns_count, COALESCE(SUM(sr.refund_amount), 0) AS refund_amount
-       FROM sale_returns sr JOIN sales s ON s.id = sr.sale_id
-       WHERE s.branch_id = ? AND sr.return_date BETWEEN ? AND ?`,
-      [branchId, from, to],
-    );
-    return coerce(row ?? { returns_count: 0, refund_amount: 0 }, ['returns_count', 'refund_amount']);
-  }
-
   async auditLog(from: string, to: string, tableName: string | undefined, limit: number, offset: number): Promise<AuditRow[]> {
-    const params: unknown[] = [from, to];
-    let where = `SUBSTR(a.created_at, 1, 10) BETWEEN ? AND ?`;
+    const w = utcWindow(from, to);
+    const params: unknown[] = [w.start, w.end];
+    let where = `a.created_at >= ? AND a.created_at < ?`;
     if (tableName) { where += ' AND a.table_name = ?'; params.push(tableName); }
     params.push(limit, offset);
     return this.driver.all<AuditRow>(
@@ -543,43 +587,65 @@ export class AnalyticsRepository {
     );
   }
 
-  async lowStockCount(branchId: string): Promise<number> {
-    const row = await this.driver.get<{ cnt: number }>(
-      `SELECT COUNT(*) AS cnt FROM products p
-       LEFT JOIN v_stock_on_hand s ON s.product_id = p.id AND s.branch_id = ?
-       WHERE p.deleted_at IS NULL AND p.is_active = 1
-         AND COALESCE(s.qty_on_hand, 0) <= p.reorder_level`,
-      [branchId],
-    );
-    return num(row?.cnt);
-  }
-
-  async stockValue(branchId: string): Promise<{ units: number; value: number }> {
-    const row = await this.driver.get<{ units: number; value: number }>(
-      `SELECT COALESCE(SUM(s.qty_on_hand), 0) AS units,
-              COALESCE(SUM(CAST(s.qty_on_hand AS BIGINT) * p.cost_price), 0) AS value
-       FROM v_stock_on_hand s JOIN products p ON p.id = s.product_id
-       WHERE s.branch_id = ? AND s.qty_on_hand > 0 AND p.deleted_at IS NULL`,
-      [branchId],
-    );
-    return coerce(row ?? { units: 0, value: 0 }, ['units', 'value']);
-  }
-
-  /** Physical cash movement for one business date: verified cash received vs cash that left the drawer. */
+  /**
+   * Physical cash movement for one business date: verified cash received vs cash that left the drawer
+   * (cash expenses + cash supplier payments + cash refunds). `cash_out` is summed in SQL so no money
+   * arithmetic happens in application code.
+   */
   async cashPosition(branchId: string, date: string): Promise<CashPosition> {
-    const one = async (sql: string): Promise<number> =>
-      num((await this.driver.get<{ v: number }>(sql, [branchId, date]))?.v);
-    const [cashIn, expenses, supplier, refunds] = await Promise.all([
-      one(`SELECT COALESCE(SUM(ep.amount), 0) AS v FROM v_effective_payments ep
-           WHERE ep.branch_id = ? AND SUBSTR(ep.received_at, 1, 10) = ? AND ep.method = 'cash' AND ep.is_opening_balance = 0`),
-      one(`SELECT COALESCE(SUM(amount), 0) AS v FROM expenses
-           WHERE branch_id = ? AND expense_date = ? AND paid_from_cash = 1 AND voided_at IS NULL`),
-      one(`SELECT COALESCE(SUM(amount), 0) AS v FROM supplier_payments
-           WHERE branch_id = ? AND paid_on = ? AND method = 'cash'
-             AND NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'supplier_payment' AND rv.ref_id = supplier_payments.id)`),
-      one(`SELECT COALESCE(SUM(sr.refund_amount), 0) AS v FROM sale_returns sr JOIN sales s ON s.id = sr.sale_id
-           WHERE s.branch_id = ? AND sr.return_date = ? AND sr.refund_method = 'cash'`),
-    ]);
-    return { cash_in: cashIn, expenses_cash: expenses, supplier_cash: supplier, refunds_cash: refunds };
+    const w = utcWindow(date, date);
+    const row = await this.driver.get<CashPosition>(
+      `SELECT t.*, (t.expenses_cash + t.supplier_cash + t.refunds_cash) AS cash_out FROM (SELECT
+         (SELECT COALESCE(SUM(ep.amount), 0) FROM v_effective_payments ep
+           WHERE ep.branch_id = ? AND ep.received_at >= ? AND ep.received_at < ? AND ep.method = 'cash'
+             AND ep.is_opening_balance = 0) AS cash_in,
+         (SELECT COALESCE(SUM(e.amount), 0) FROM expenses e
+           WHERE e.branch_id = ? AND e.expense_date = ? AND e.paid_from_cash = 1 AND e.voided_at IS NULL) AS expenses_cash,
+         (SELECT COALESCE(SUM(sp.amount), 0) FROM supplier_payments sp
+           WHERE sp.branch_id = ? AND sp.paid_on = ? AND sp.method = 'cash'
+             AND NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'supplier_payment' AND rv.ref_id = sp.id)) AS supplier_cash,
+         (SELECT COALESCE(SUM(sr.refund_amount), 0) FROM sale_returns sr JOIN sales s ON s.id = sr.sale_id
+           WHERE s.branch_id = ? AND sr.return_date = ? AND sr.refund_method = 'cash'
+             AND NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'sale_return' AND rv.ref_id = sr.id)) AS refunds_cash) t`,
+      [branchId, w.start, w.end, branchId, date, branchId, date, branchId, date],
+    );
+    return coerce(row ?? { cash_in: 0, cash_out: 0, expenses_cash: 0, supplier_cash: 0, refunds_cash: 0 },
+      ['cash_in', 'cash_out', 'expenses_cash', 'supplier_cash', 'refunds_cash']);
+  }
+
+  /** Installments not yet covered by payments and due on or before `upTo`, oldest first. */
+  async upcomingDues(branchId: string, upTo: string, limit: number): Promise<UpcomingDueRow[]> {
+    const rows = await this.driver.all<UpcomingDueRow>(
+      `WITH ${LIVE_PLAN_RUNNING_TOTALS}
+       SELECT cum.id AS schedule_id, cum.plan_id, c.full_name AS customer_name, cum.due_date, cum.seq_no,
+              CASE WHEN cum.cum_due - pb.total_paid < cum.amount_due
+                   THEN cum.cum_due - pb.total_paid ELSE cum.amount_due END AS amount_due
+       FROM cum
+       JOIN installment_plans ip ON ip.id = cum.plan_id
+       JOIN sales s ON s.id = ip.sale_id
+       LEFT JOIN customers c ON c.id = s.customer_id
+       JOIN v_plan_balance pb ON pb.plan_id = ip.id
+       WHERE cum.due_date <= ? AND cum.cum_due > pb.total_paid
+       ORDER BY cum.due_date ASC, cum.seq_no ASC
+       LIMIT ?`,
+      [branchId, upTo, limit],
+    );
+    return rows.map(r => coerce(r, ['seq_no', 'amount_due']));
+  }
+
+  async lowStockItems(branchId: string, limit: number): Promise<LowStockRow[]> {
+    const rows = await this.driver.all<LowStockRow>(
+      `SELECT p.id AS product_id, p.name AS product_name, p.model_code, p.reorder_level,
+              s.qty_on_hand AS qty_on_hand,
+              COALESCE(cat.name, '') AS category_name
+       FROM products p
+       JOIN v_stock_on_hand s ON s.product_id = p.id AND s.branch_id = ?
+       LEFT JOIN categories cat ON cat.id = p.category_id
+       WHERE p.deleted_at IS NULL AND p.is_active = 1 AND s.qty_on_hand <= p.reorder_level
+       ORDER BY s.qty_on_hand ASC, p.name ASC
+       LIMIT ?`,
+      [branchId, limit],
+    );
+    return rows.map(r => coerce(r, ['reorder_level', 'qty_on_hand']));
   }
 }

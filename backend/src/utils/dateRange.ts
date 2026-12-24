@@ -26,6 +26,32 @@ export function parseRange(
   return { from: f, to: t };
 }
 
+/**
+ * The shop runs on Pakistan Standard Time (UTC+5, no daylight saving). Timestamps are stored in UTC,
+ * so "the day 2026-12-22" is the UTC window [2026-12-21T19:00Z, 2026-12-22T19:00Z).
+ * Mirrors SHOP_TZ_OFFSET_MINUTES in @dawlance/shared; duplicated because the web API cannot load the workspace package.
+ */
+export const SHOP_UTC_OFFSET_MINUTES = 300;
+
+/** The shop's current calendar date (YYYY-MM-DD). */
+export function shopToday(nowMs: number): string {
+  return new Date(nowMs + SHOP_UTC_OFFSET_MINUTES * 60_000).toISOString().slice(0, 10);
+}
+
+/** UTC timestamp window `[start, end)` covering the shop days `from`..`to` inclusive. Compare as ISO text. */
+export function utcWindow(from: string, to: string): { start: string; end: string } {
+  const offsetMs = SHOP_UTC_OFFSET_MINUTES * 60_000;
+  return {
+    start: new Date(Date.parse(`${from}T00:00:00Z`) - offsetMs).toISOString(),
+    end: new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000 - offsetMs).toISOString(),
+  };
+}
+
+/** `iso` (YYYY-MM-DD) shifted by `days`, as YYYY-MM-DD. */
+export function addDays(iso: string, days: number): string {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 export function parseLimit(v: unknown, def: number, max: number): number {
   const n = typeof v === 'string' ? Number.parseInt(v, 10) : Number.NaN;
   if (!Number.isFinite(n) || n < 1) return def;

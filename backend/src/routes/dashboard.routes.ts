@@ -1,10 +1,9 @@
 import { Router } from 'express';
-import type { DashboardController } from '../controllers/dashboard.controller.js';
+import type { AnalyticsController } from '../controllers/analytics.controller.js';
 
-export function dashboardRoutes(ctrl: DashboardController): Router {
+/** Dashboard lists. The KPI cards and charts come from `/api/analytics`. */
+export function dashboardRoutes(ctrl: AnalyticsController): Router {
   const r = Router();
-  r.get('/summary', ctrl.summary);
-  r.get('/today-sales', ctrl.todaySales);
   r.get('/upcoming-dues', ctrl.upcomingDues);
   r.get('/low-stock', ctrl.lowStock);
   return r;

@@ -139,12 +139,24 @@ describe('AnalyticsRepository (SQLite)', () => {
     assert.equal(pend.pending_amount, 700000);
   });
 
-  it('installment expected vs collected per day', async () => {
-    const days = await repo.collectionsByDay('b1', '2026-10-01', '2026-12-31');
-    const oct1 = days.find(d => d.date === '2026-10-01');
-    assert.equal(oct1?.expected, 1000000);
-    const dec22 = days.find(d => d.date === '2026-12-22');
-    assert.equal(dec22?.collected, 500000);
+  it('installments due vs collected per shop day', async () => {
+    const due = await repo.installmentsDue('b1', '2026-10-01', '2026-12-31');
+    assert.deepEqual(due.map(d => [d.date, d.amount]), [['2026-10-01', 1000000], ['2026-11-01', 1000000]]);
+    const got = await repo.installmentsCollected('b1', '2026-10-01', '2026-12-31');
+    assert.deepEqual(got.map(d => [d.date, d.amount]), [['2026-10-02', 1000000], ['2026-12-22', 500000]]);
+  });
+
+  it('a payment after midnight Pakistan time belongs to the next shop day, not the UTC day', async () => {
+    // 20:30 UTC on 12-22 is 01:30 PKT on 12-23
+    db.prepare(`INSERT INTO payments (id, receipt_no, branch_id, customer_id, plan_id, purpose, method, amount, needs_verification, received_by, received_at, device_id, created_at)
+                VALUES ('pa9','R9','b1','cu1','pl1','installment','cash',250000,0,'u1','2026-12-22T20:30:00.000Z','d1','2026-12-22T20:30:00.000Z')`).run();
+    const got = await repo.installmentsCollected('b1', '2026-12-22', '2026-12-23');
+    assert.deepEqual(got.map(d => [d.date, d.amount]), [['2026-12-22', 500000], ['2026-12-23', 250000]]);
+    const dec22 = await repo.cashPosition('b1', '2026-12-22');
+    const dec23 = await repo.cashPosition('b1', '2026-12-23');
+    assert.equal(dec22.cash_in, 300000); // pa4 only
+    assert.equal(dec23.cash_in, 250000); // the 01:30 PKT payment
+    db.prepare(`DELETE FROM payments WHERE id = 'pa9'`).run();
   });
 
   it('overdue plans apply payments oldest-due-first', async () => {
@@ -177,29 +189,63 @@ describe('AnalyticsRepository (SQLite)', () => {
     assert.equal(hist.length, 2);
   });
 
-  it('low stock count and stock value', async () => {
-    assert.equal(await repo.lowStockCount('b1'), 0);
-    const v = await repo.stockValue('b1');
-    assert.equal(v.units, 7 + 4);
-    assert.equal(v.value, 7 * 7000000 + 4 * 5000000);
-  });
-
   it('cash position separates cash in from cash that left the drawer', async () => {
     const run = (sql: string, ...p: unknown[]) => db.prepare(sql).run(...p);
     run(`INSERT INTO expenses (id, branch_id, expense_date, category, amount, paid_from_cash, created_by, device_id, created_at) VALUES ('e1','b1','2026-12-22','Tea',150000,1,'u1','d1',?), ('e2','b1','2026-12-22','Rent',900000,0,'u1','d1',?)`, NOW, NOW);
     const cp = await repo.cashPosition('b1', '2026-12-22');
     assert.equal(cp.cash_in, 300000); // pa4 cash; pa2 bank and pa3 pending are not cash
     assert.equal(cp.expenses_cash, 150000); // bank-paid rent excluded
+    assert.equal(cp.cash_out, 150000); // summed in SQL: expenses + supplier + refunds
     assert.equal(cp.supplier_cash, 0);
     assert.equal(cp.refunds_cash, 0);
+  });
+
+  it('upcoming dues list only installments not yet covered, showing the unpaid part', async () => {
+    // plan pl1: 1,000,000 each due 2026-10-01, 2026-11-01, 2027-02-01; 1,500,000 paid so far
+    const dues = await repo.upcomingDues('b1', '2026-12-31', 30);
+    assert.deepEqual(dues.map(d => [d.due_date, d.amount_due]), [['2026-11-01', 500000]]); // #1 paid, #2 half paid, #3 not due yet
+    const later = await repo.upcomingDues('b1', '2027-03-01', 30);
+    assert.deepEqual(later.map(d => [d.due_date, d.amount_due]), [['2026-11-01', 500000], ['2027-02-01', 1000000]]);
+  });
+
+  it('low stock uses each product reorder level', async () => {
+    // fridge stock 7 / reorder 2, AC stock 4 / reorder 1: nothing low yet
+    assert.equal((await repo.lowStockItems('b1', 10)).length, 0);
+    db.prepare(`UPDATE products SET reorder_level = 7 WHERE id = 'p1'`).run();
+    const low = await repo.lowStockItems('b1', 10);
+    assert.deepEqual(low.map(l => [l.model_code, l.qty_on_hand]), [['F1', 7]]);
+    db.prepare(`UPDATE products SET reorder_level = 2 WHERE id = 'p1'`).run();
+    // a catalog product that was never bought has no stock rows and is not a "low stock" alert
+    db.prepare(`INSERT INTO products (id, category_id, model_code, name, cost_price, cash_price, reorder_level, created_at, updated_at) VALUES ('p9','c1','NEVER','Never stocked',1,2,0,?,?)`).run(NOW, NOW);
+    assert.equal((await repo.lowStockItems('b1', 10)).length, 0);
+    db.prepare(`DELETE FROM products WHERE id = 'p9'`).run();
   });
 
   it('service overview composes everything', async () => {
     const svc = new AnalyticsService(repo, new ExpenseRepository(new SqliteDriver(db)), new FixedClock(NOW));
     const o = await svc.overview(base);
     assert.equal(o.totals.revenue, 28000000);
-    assert.equal(o.pending.pending_count, 1);
-    assert.ok(o.receivables.outstanding > 0);
+    assert.equal(o.collections.reduce((n, c) => n + c.amount, 0), 800000);
+    const snap = await svc.snapshot('b1', '2026-12-24');
+    assert.equal(snap.pending.pending_count, 1);
+    assert.ok(snap.receivables.outstanding > 0);
+    assert.equal(snap.overdue.plans_behind, 1);
+    assert.equal(snap.overdue.overdue_amount, 500000); // same figure the per-plan report gives
+  });
+
+  it('service defaults to the shop calendar date, not the UTC date', () => {
+    // 21:00 UTC on 12-24 is already 02:00 PKT on 12-25
+    const svc = new AnalyticsService(repo, new ExpenseRepository(new SqliteDriver(db)), new FixedClock('2026-12-24T21:00:00.000Z'));
+    assert.equal(svc.today(), '2026-12-25');
+  });
+
+  it('a reversed sale plan is not counted as money due', async () => {
+    db.prepare(`INSERT INTO reversals (id, ref_type, ref_id, reason, approved_by, created_by, device_id, created_at) VALUES ('rv5','sale','s5','t','u1','u1','d1',?)`).run(NOW);
+    assert.equal((await repo.overduePlans('b1', '2026-12-24')).length, 0);
+    assert.equal((await repo.upcomingDues('b1', '2027-03-01', 30)).length, 0);
+    assert.equal((await repo.installmentsDue('b1', '2026-10-01', '2026-12-31')).length, 0);
+    assert.equal((await repo.overdueSummary('b1', '2026-12-24')).plans_behind, 0);
+    db.prepare(`DELETE FROM reversals WHERE id = 'rv5'`).run();
   });
 });
 
@@ -242,6 +288,8 @@ describe('ExpenseService', () => {
     assert.equal(rep.rows.length, 2); // voided row stays visible for audit
     assert.ok(rep.rows.find(r => r.id === a.id)!.voided_at);
     await assert.rejects(() => svc.void(a.id, 'again', actor), /already been voided/);
+    const updates = db.prepare(`SELECT COUNT(*) AS c FROM audit_log WHERE table_name = 'expenses' AND action = 'update'`).get() as { c: number };
+    assert.equal(updates.c, 1, 'a refused second void writes no audit row');
 
     const audits = db.prepare(`SELECT action FROM audit_log WHERE table_name = 'expenses'`).all() as Array<{ action: string }>;
     assert.equal(audits.length, 3);
