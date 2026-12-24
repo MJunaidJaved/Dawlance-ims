@@ -223,8 +223,9 @@ function VirtualProductGrid({
     if (!parentRef.current) return;
     const observer = new ResizeObserver(entries => {
       const w = entries[0]?.contentRect.width ?? 0;
-      const isMobile = window.innerWidth <= 768;
-      setColumns(isMobile ? 3 : Math.max(2, Math.min(Math.floor(w / 163), 8)));
+      if (w <= 500) setColumns(3);
+      else if (w <= 768) setColumns(4);
+      else setColumns(Math.max(3, Math.min(Math.floor(w / 163), 8)));
     });
     observer.observe(parentRef.current);
     return () => observer.disconnect();
