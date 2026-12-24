@@ -3,6 +3,7 @@ import type { PgPool } from './db/pool.js';
 import type { CloudConfig } from './config/index.js';
 import type { Logger } from './utils/logger.js';
 import { DeviceRepository } from './repositories/device.repository.js';
+import { UpstashInvalidator, noInvalidator } from './cache/webCache.js';
 import { SyncRepository } from './repositories/sync.repository.js';
 import { ConflictRepository } from './repositories/conflict.repository.js';
 import { DeviceService } from './services/device.service.js';
@@ -25,7 +26,13 @@ export function createCloudApp(pool: PgPool, config: CloudConfig, logger: Logger
 
   const deviceService = new DeviceService(deviceRepo);
   const conflictService = new ConflictService(pool, conflictRepo);
-  const pushService = new PushService(syncRepo, conflictService, logger);
+  const webCache = config.cacheEnabled && config.upstashUrl && config.upstashToken
+    ? new UpstashInvalidator(config.upstashUrl, config.upstashToken, async () => {
+        const r = await pool.query(`SELECT id FROM branches WHERE is_active = 1 ORDER BY created_at LIMIT 1`);
+        return (r.rows[0] as { id: string } | undefined)?.id;
+      })
+    : noInvalidator;
+  const pushService = new PushService(pool, syncRepo, conflictService, logger, webCache);
   const pullService = new PullService(syncRepo);
   const uploadService = new UploadService(pool, config, logger);
 

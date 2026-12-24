@@ -7,7 +7,8 @@
   "scripts": {
     "upload:products": "tsx src/scripts/upload-products.ts",
     "build": "tsc -p tsconfig.json",
-    "dev": "tsx watch src/server.ts"
+    "dev": "tsx watch src/server.ts",
+    "test": "node --import tsx --test tests/index.test.ts"
   },
   "dependencies": {
     "@dawlance/shared": "0.1.0",

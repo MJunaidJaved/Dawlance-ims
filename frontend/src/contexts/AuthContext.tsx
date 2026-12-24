@@ -11,6 +11,8 @@ interface AuthContextValue {
   isAuthenticated: boolean;
 }
 
+import { queryClient } from '@/lib/queryClient.js';
+
 const STORAGE_KEY = 'dawlance_auth';
 const INITIAL: AuthState = { user: null, token: null, deviceId: null, branchId: null };
 
@@ -43,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
     setState(INITIAL);
+    queryClient.clear();
   }, []);
 
   return (

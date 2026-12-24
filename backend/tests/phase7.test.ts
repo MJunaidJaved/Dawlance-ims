@@ -5,9 +5,7 @@ import { execSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import { runMigrations } from '../src/db/migrate.js';
-import { OutboxWriter } from '../src/sync/outbox.js';
 import { SyncApplier, type IncomingRow } from '../src/sync/applier.js';
-import { FixedClock } from '../src/utils/dates.js';
 import type { Db } from '../src/db/connection.js';
 
 const MIGRATION_DIR = fileURLToPath(new URL('../src/db/migrations', import.meta.url));
@@ -33,48 +31,7 @@ function seedBase(db: Db, now: string): void {
 }
 
 const NOW = '2026-10-01T10:00:00.000Z';
-const clock = new FixedClock(NOW);
 const noopLogger = { debug() {}, info() {}, warn() {}, error() {} };
-
-// ==============================================================
-// OutboxWriter
-// ==============================================================
-
-describe('Phase 7 — OutboxWriter enqueues in transaction', () => {
-  let db: Db;
-  before(() => { db = freshDb(); seedBase(db, NOW); });
-
-  it('writes to sync_outbox within transaction', () => {
-    const outbox = new OutboxWriter(db, clock);
-    db.transaction(() => {
-      db.prepare(`INSERT INTO customers (id, customer_code, full_name, phone, status, created_by, device_id, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)`).run('c1', 'B1-PC1-C000001', 'Ali', '030', 'u1', 'd1', NOW, NOW);
-      outbox.enqueue('customers', 'c1', { id: 'c1', full_name: 'Ali' });
-    })();
-
-    const rows = db.prepare('SELECT * FROM sync_outbox').all();
-    assert.equal(rows.length, 1);
-    const row = rows[0] as { table_name: string; record_id: string; operation: string };
-    assert.equal(row.table_name, 'customers');
-    assert.equal(row.record_id, 'c1');
-    assert.equal(row.operation, 'update');
-  });
-
-  it('enqueues append-only as insert', () => {
-    const outbox = new OutboxWriter(db, clock);
-    outbox.enqueue('payments', 'pay1', { id: 'pay1' });
-    const row = db.prepare("SELECT operation FROM sync_outbox WHERE record_id='pay1'").get() as { operation: string };
-    assert.equal(row.operation, 'insert');
-  });
-
-  it('ignores non-synced tables', () => {
-    const outbox = new OutboxWriter(db, clock);
-    const before = (db.prepare('SELECT COUNT(*) AS cnt FROM sync_outbox').get() as { cnt: number }).cnt;
-    outbox.enqueue('sync_outbox', 'x', { id: 'x' });
-    const after = (db.prepare('SELECT COUNT(*) AS cnt FROM sync_outbox').get() as { cnt: number }).cnt;
-    assert.equal(after, before);
-  });
-});
 
 // ==============================================================
 // SyncApplier — idempotent, partial failure, out-of-order
@@ -131,7 +88,7 @@ describe('Phase 7 — SyncApplier', () => {
     const r2 = applier.apply(batch);
     // INSERT OR IGNORE → 0 rows affected, counts as applied (no error)
     assert.equal(r2.applied, 1);
-    assert.equal(r2.skipped, 0);
+    assert.equal(r2.parked, 0);
 
     const cnt = (db.prepare("SELECT COUNT(*) AS cnt FROM payments WHERE id='pay-dup'").get() as { cnt: number }).cnt;
     assert.equal(cnt, 1, 'still one payment row');
@@ -150,10 +107,10 @@ describe('Phase 7 — SyncApplier', () => {
 
     const result = applier.apply(batch);
     assert.equal(result.applied, 2);
-    assert.equal(result.skipped, 1);
+    assert.equal(result.parked, 1);
   });
 
-  it('children arriving before parents in a batch still apply (deferred FK)', () => {
+  it('children arriving before parents in a batch still apply (parents are written first)', () => {
     const applier = new SyncApplier(db, noopLogger);
     // Send purchase_items before purchase
     const batch: IncomingRow[] = [

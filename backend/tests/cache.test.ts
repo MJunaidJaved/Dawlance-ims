@@ -137,6 +137,9 @@ describe('ReadCache + middleware', () => {
     assert.equal(cfg.UPSTASH_REDIS_REST_URL, undefined);
     assert.equal(cfg.CLOUD_URL, undefined);
     assert.equal(loadConfig({ CACHE_ENABLED: '1' } as NodeJS.ProcessEnv).CACHE_ENABLED, true);
+    assert.throws(() => loadConfig({ CLOUD_URL: 'http://cloud.example.com' } as NodeJS.ProcessEnv), /https/);
+    assert.equal(loadConfig({ CLOUD_URL: 'https://cloud.example.com' } as NodeJS.ProcessEnv).CLOUD_URL, 'https://cloud.example.com');
+    assert.equal(loadConfig({ CLOUD_URL: 'http://localhost:4000' } as NodeJS.ProcessEnv).CLOUD_URL, 'http://localhost:4000');
   });
 });
 

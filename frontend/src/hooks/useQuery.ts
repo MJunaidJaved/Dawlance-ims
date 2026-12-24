@@ -29,7 +29,11 @@ interface QueryResult<T> {
   refetch: () => void;
 }
 
-export function useQuery<T>(path: string | null, ttlMs?: number): QueryResult<T> {
+/**
+ * `ttlMs`: how long a result counts as fresh. `pollMs`: re-read this often while the screen is visible, for
+ * figures that other devices change (the web dashboard picks up what the shop PC syncs).
+ */
+export function useQuery<T>(path: string | null, ttlMs?: number, pollMs?: number): QueryResult<T> {
   const api = useApi();
   const qc = useQueryClient();
   const key = path ? pathToKey(path) : ['__disabled__'];
@@ -39,6 +43,8 @@ export function useQuery<T>(path: string | null, ttlMs?: number): QueryResult<T>
     queryFn: () => api.get<T>(path!),
     enabled: path != null,
     staleTime: ttlMs ?? (path ? resolveStaleTime(path) : 60_000),
+    refetchInterval: pollMs ?? false,
+    refetchIntervalInBackground: false,
   });
 
   const refetch = () => {

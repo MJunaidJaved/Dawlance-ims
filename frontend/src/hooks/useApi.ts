@@ -49,7 +49,7 @@ export function useApi() {
         } else if (res.status >= 500) {
           addToast('error', err?.message ?? 'Request failed — check your connection');
         }
-        throw err ?? new Error('Request failed');
+        throw Object.assign(err ?? new Error('Request failed'), { status: res.status });
       }
 
       // A successful write can change dashboard totals, stock, balances and reports on other screens.

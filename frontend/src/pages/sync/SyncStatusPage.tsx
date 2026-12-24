@@ -12,6 +12,9 @@ interface SyncStatus {
   connection: 'not_configured' | 'online' | 'offline' | 'syncing';
   configured: boolean;
   failing_count: number;
+  dead_count: number;
+  parked_count: number;
+  device_rejected: boolean;
   last_pull: string | null;
   last_error: string | null;
   outbox_count: number;
@@ -61,6 +64,16 @@ export function SyncStatusPage() {
       {status?.configured === false && (
         <div style={{ background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning)', padding: 10, marginBottom: 10, fontSize: 12 }}>
           Cloud sync is not set up on this PC, so everything is saved locally only. Set <b>CLOUD_URL</b> and <b>DEVICE_TOKEN</b> for the backend to turn it on.
+        </div>
+      )}
+      {(status?.dead_count ?? 0) > 0 && (
+        <div style={{ background: 'var(--color-error-bg)', border: '1px solid var(--color-error)', padding: 10, marginBottom: 10, fontSize: 12 }}>
+          {status!.dead_count} record(s) were refused by the cloud and will not be sent again. Nothing else is held up, but someone should look at these.
+        </div>
+      )}
+      {(status?.parked_count ?? 0) > 0 && (
+        <div style={{ background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning)', padding: 10, marginBottom: 10, fontSize: 12 }}>
+          {status!.parked_count} record(s) from the cloud are waiting for related records to arrive. They are retried automatically.
         </div>
       )}
       {status?.last_error && (

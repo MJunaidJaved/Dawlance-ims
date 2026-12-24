@@ -129,9 +129,14 @@ try {
   const pg = await import('pg');
   const pool = new pg.default.Pool({
     connectionString: cfg.DATABASE_URL,
-    max: 10,
+    // Every Vercel instance opens its own pool, and many can run at once; Supabase has a fixed connection budget.
+    // Keep each pool small and point DATABASE_URL at the transaction pooler (port 6543).
+    max: 3,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
+    // A runaway query or a transaction left open must not hold a connection (or a lock) for long.
+    statement_timeout: 20_000,
+    idle_in_transaction_session_timeout: 20_000,
   });
 
   await pool.query('SELECT 1 AS ok');

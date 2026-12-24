@@ -9,6 +9,18 @@ export interface PulledRow {
   serverSeq: number;
 }
 
+export interface PullOutcome {
+  rows: PulledRow[];
+  /** Where to resume. Saved only after the rows are safely applied (see SyncApplier.apply). */
+  nextCursor: string;
+  deviceRejected: boolean;
+  unreachable: boolean;
+}
+
+const PAGE_SIZE = 200;
+const MAX_PAGES_PER_CYCLE = 10;
+const REQUEST_TIMEOUT_MS = 30_000;
+
 export class SyncPuller {
   constructor(
     private readonly db: Db,
@@ -16,44 +28,48 @@ export class SyncPuller {
     private readonly deviceToken: string,
     private readonly deviceId: string,
     private readonly logger: Logger,
+    private readonly fetchFn: typeof fetch = fetch,
   ) {}
 
-  async pull(): Promise<PulledRow[]> {
-    const state = this.db.prepare(
-      'SELECT last_pull_cursor FROM sync_state WHERE device_id = ?',
-    ).get(this.deviceId) as { last_pull_cursor: string | null } | undefined;
+  currentCursor(): string {
+    const state = this.db.prepare('SELECT last_pull_cursor FROM sync_state WHERE device_id = ?').get(this.deviceId) as { last_pull_cursor: string | null } | undefined;
+    return state?.last_pull_cursor ?? '0';
+  }
 
-    const cursor = state?.last_pull_cursor ?? '0';
+  /**
+   * Fetches changes made elsewhere (the web app, other devices), page by page, without saving the cursor:
+   * if the app stops before the rows are applied, the next cycle simply fetches them again.
+   */
+  async pull(): Promise<PullOutcome> {
+    const start = this.currentCursor();
+    const out: PullOutcome = { rows: [], nextCursor: start, deviceRejected: false, unreachable: false };
 
-    try {
-      const res = await fetch(`${this.cloudUrl}/sync/pull?cursor=${cursor}&deviceId=${this.deviceId}`, {
-        headers: { 'X-Device-Token': this.deviceToken },
-      });
-
-      if (res.status === 401) {
-        this.logger.warn('Device token rejected by cloud on pull (401)');
-        return [];
+    for (let page = 0; page < MAX_PAGES_PER_CYCLE; page += 1) {
+      let res: Response;
+      try {
+        res = await this.fetchFn(`${this.cloudUrl}/sync/pull?cursor=${encodeURIComponent(out.nextCursor)}&limit=${PAGE_SIZE}`, {
+          headers: { 'X-Device-Token': this.deviceToken },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+      } catch (err) {
+        this.logger.warn(`Pull network error: ${(err as Error).message}`);
+        out.unreachable = true;
+        return out;
       }
+      if (res.status === 401 || res.status === 403) { out.deviceRejected = true; return out; }
+      if (!res.ok) { this.logger.warn(`Cloud pull failed: ${res.status}`); out.unreachable = true; return out; }
 
-      if (!res.ok) {
-        this.logger.warn(`Cloud pull failed: ${res.status}`);
-        return [];
+      const body = await res.json().catch(() => null) as { data?: { rows?: PulledRow[]; nextCursor?: string; hasMore?: boolean } } | null;
+      const data = body?.data;
+      if (!data || !Array.isArray(data.rows) || typeof data.nextCursor !== 'string') {
+        this.logger.warn('Cloud pull returned an unexpected reply');
+        out.unreachable = true;
+        return out;
       }
-
-      const body = (await res.json()) as { rows: PulledRow[]; nextCursor: string };
-
-      if (body.rows.length > 0) {
-        this.db.prepare(
-          `INSERT INTO sync_state (device_id, last_pull_cursor, last_pull_at)
-           VALUES (?, ?, datetime('now'))
-           ON CONFLICT(device_id) DO UPDATE SET last_pull_cursor = excluded.last_pull_cursor, last_pull_at = excluded.last_pull_at`,
-        ).run(this.deviceId, body.nextCursor);
-      }
-
-      return body.rows;
-    } catch (err) {
-      this.logger.warn(`Pull network error: ${(err as Error).message}`);
-      return [];
+      out.rows.push(...data.rows);
+      out.nextCursor = data.nextCursor;
+      if (!data.hasMore) break;
     }
+    return out;
   }
 }

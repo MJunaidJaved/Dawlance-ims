@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import type { PgPool } from '../db/pool.js';
 import { isAppendOnly } from '@dawlance/shared';
 
@@ -10,95 +11,101 @@ export interface SyncLogRow {
   received_at: string;
 }
 
+export type ApplyStatus = 'ok' | 'duplicate';
+
+/** Changes logged within this window may still belong to a transaction that has not committed; pulls wait them out. */
+const PULL_SAFETY_LAG_SECONDS = 3;
+
 export class SyncRepository {
+  /** Columns each synced table really has. Read once per table; a payload is cut down to these, never trusted. */
+  private readonly columnCache = new Map<string, Set<string>>();
+
   constructor(private readonly pool: PgPool) {}
 
-  async upsertRow(
+  private async columnsOf(table: string, db: Pick<PoolClient, 'query'>): Promise<Set<string>> {
+    let cols = this.columnCache.get(table);
+    if (!cols) {
+      const { rows } = await db.query(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1`,
+        [table],
+      );
+      cols = new Set((rows as Array<{ column_name: string }>).map(r => r.column_name));
+      if (cols.size > 0) this.columnCache.set(table, cols);
+    }
+    return cols;
+  }
+
+  /**
+   * Stores one pushed row on the caller's transaction. A repeat is harmless: append-only rows are ignored if
+   * present, and an editable row is only overwritten by a NEWER `updated_at`, so a delayed old copy never wins.
+   * sync_log is written by a database trigger, and only when something actually changed.
+   */
+  async applyRow(
+    client: PoolClient,
     tableName: string,
     payload: Record<string, unknown>,
-    deviceId: string,
     receivedAt: string,
-  ): Promise<{ applied: boolean }> {
-    const cols = Object.keys(payload);
-    const vals = Object.values(payload);
+  ): Promise<ApplyStatus> {
+    const known = await this.columnsOf(tableName, client);
+    if (!known.has('id')) throw new RowRejected(`Unknown table ${tableName}`);
 
-    if (cols.length === 0) return { applied: false };
-
-    // Set server_received_at
-    if (!cols.includes('server_received_at')) {
-      cols.push('server_received_at');
-      vals.push(receivedAt);
-    } else {
-      const idx = cols.indexOf('server_received_at');
-      vals[idx] = receivedAt;
+    const entries = Object.entries(payload).filter(([c]) => known.has(c));
+    if (known.has('server_received_at')) {
+      const i = entries.findIndex(([c]) => c === 'server_received_at');
+      if (i >= 0) entries[i] = ['server_received_at', receivedAt]; else entries.push(['server_received_at', receivedAt]);
     }
+    if (!entries.some(([c]) => c === 'id')) throw new RowRejected('Record has no id');
 
-    const placeholders = cols.map((_, i) => `$${i + 1}`).join(', ');
-    const colNames = cols.map(c => `"${c}"`).join(', ');
+    const cols = entries.map(([c]) => `"${c}"`).join(', ');
+    const marks = entries.map((_, i) => `$${i + 1}`).join(', ');
+    const vals = entries.map(([, v]) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v));
+    const table = `"${tableName}"`;
 
-    const client = await this.pool.connect();
-    try {
-      if (isAppendOnly(tableName)) {
-        const result = await client.query(
-          `INSERT INTO "${tableName}" (${colNames}) VALUES (${placeholders}) ON CONFLICT DO NOTHING`,
-          vals,
-        );
-        const applied = (result.rowCount ?? 0) > 0;
-
-        if (applied) {
-          await client.query(
-            `INSERT INTO sync_log (table_name, record_id, device_id, operation, received_at)
-             VALUES ($1, $2, $3, 'insert', $4)`,
-            [tableName, payload['id'] as string, deviceId, receivedAt],
-          );
-        }
-
-        return { applied };
-      } else {
-        const updateCols = cols.filter(c => c !== 'id').map((c, _i) => {
-          const paramIdx = cols.indexOf(c) + 1;
-          return `"${c}" = $${paramIdx}`;
-        }).join(', ');
-
-        const result = await client.query(
-          `INSERT INTO "${tableName}" (${colNames}) VALUES (${placeholders})
-           ON CONFLICT (id) DO UPDATE SET ${updateCols}`,
-          vals,
-        );
-        const applied = (result.rowCount ?? 0) > 0;
-
-        if (applied) {
-          await client.query(
-            `INSERT INTO sync_log (table_name, record_id, device_id, operation, received_at)
-             VALUES ($1, $2, $3, 'update', $4)`,
-            [tableName, payload['id'] as string, deviceId, receivedAt],
-          );
-        }
-
-        return { applied };
-      }
-    } finally {
-      client.release();
+    if (isAppendOnly(tableName)) {
+      const r = await client.query(`INSERT INTO ${table} (${cols}) VALUES (${marks}) ON CONFLICT DO NOTHING`, vals);
+      return (r.rowCount ?? 0) > 0 ? 'ok' : 'duplicate';
     }
+    const sets = entries.filter(([c]) => c !== 'id').map(([c]) => `"${c}" = EXCLUDED."${c}"`).join(', ');
+    const guard = known.has('updated_at') && entries.some(([c]) => c === 'updated_at') ? ` WHERE EXCLUDED."updated_at" > ${table}."updated_at"` : '';
+    const r = await client.query(
+      sets
+        ? `INSERT INTO ${table} (${cols}) VALUES (${marks}) ON CONFLICT (id) DO UPDATE SET ${sets}${guard}`
+        : `INSERT INTO ${table} (${cols}) VALUES (${marks}) ON CONFLICT DO NOTHING`,
+      vals,
+    );
+    return (r.rowCount ?? 0) > 0 ? 'ok' : 'duplicate';
   }
 
-  async getChangesSince(cursor: string, excludeDeviceId: string, limit = 100): Promise<{ rows: SyncLogRow[]; data: Record<string, Record<string, unknown>> }> {
-    const { rows: logRows } = await this.pool.query(
-      `SELECT * FROM sync_log WHERE server_seq > $1 AND device_id != $2 ORDER BY server_seq LIMIT $3`,
-      [cursor, excludeDeviceId, limit],
+  /**
+   * Changes other devices must fetch, oldest first. Rows logged in the last few seconds are held back: a
+   * transaction that took an earlier sequence number may commit after a later one, and handing out the later
+   * number first would make this device skip the earlier change forever.
+   */
+  async getChangesSince(cursor: string, excludeDeviceId: string, limit: number): Promise<{ log: SyncLogRow[]; data: Map<string, Record<string, unknown>> }> {
+    const { rows: log } = await this.pool.query(
+      `SELECT * FROM sync_log
+       WHERE server_seq > $1 AND device_id <> $2
+         AND received_at <= to_char((clock_timestamp() - make_interval(secs => $4)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+       ORDER BY server_seq LIMIT $3`,
+      [cursor, excludeDeviceId, limit, PULL_SAFETY_LAG_SECONDS],
     );
 
-    const data: Record<string, Record<string, unknown>> = {};
-    for (const log of logRows as SyncLogRow[]) {
-      const { rows: dataRows } = await this.pool.query(
-        `SELECT * FROM "${log.table_name}" WHERE id = $1`,
-        [log.record_id],
-      );
-      if (dataRows[0]) {
-        data[`${log.table_name}:${log.record_id}`] = dataRows[0] as Record<string, unknown>;
-      }
+    // One query per table, not one per change.
+    const idsByTable = new Map<string, Set<string>>();
+    for (const l of log as SyncLogRow[]) {
+      if (!idsByTable.has(l.table_name)) idsByTable.set(l.table_name, new Set());
+      idsByTable.get(l.table_name)!.add(l.record_id);
     }
-
-    return { rows: logRows as SyncLogRow[], data };
+    const data = new Map<string, Record<string, unknown>>();
+    for (const [table, ids] of idsByTable) {
+      const known = await this.columnsOf(table, this.pool);
+      if (!known.has('id')) continue;
+      const { rows } = await this.pool.query(`SELECT * FROM "${table}" WHERE id = ANY($1::text[])`, [[...ids]]);
+      for (const row of rows as Array<Record<string, unknown>>) data.set(`${table}:${String(row['id'])}`, row);
+    }
+    return { log: log as SyncLogRow[], data };
   }
 }
+
+/** The cloud will never accept this record as sent; retrying will not help. */
+export class RowRejected extends Error {}

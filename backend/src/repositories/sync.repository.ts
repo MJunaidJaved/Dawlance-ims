@@ -10,11 +10,22 @@ export class SyncRepository {
   constructor(private readonly db: Db) {}
 
   outboxCount(): number {
-    return (this.db.prepare('SELECT COUNT(*) AS c FROM sync_outbox').get() as { c: number }).c;
+    return (this.db.prepare(`SELECT COUNT(*) AS c FROM sync_outbox WHERE status = 'pending'`).get() as { c: number }).c;
   }
 
+  /** Waiting records that have failed at least once and will be retried. */
   failingOutboxCount(): number {
-    return (this.db.prepare('SELECT COUNT(*) AS c FROM sync_outbox WHERE attempts > 0').get() as { c: number }).c;
+    return (this.db.prepare(`SELECT COUNT(*) AS c FROM sync_outbox WHERE status = 'pending' AND attempts > 0`).get() as { c: number }).c;
+  }
+
+  /** Records the cloud refused for good. They need a person to look at them; they no longer block the queue. */
+  deadOutboxCount(): number {
+    return (this.db.prepare(`SELECT COUNT(*) AS c FROM sync_outbox WHERE status = 'dead'`).get() as { c: number }).c;
+  }
+
+  /** Records received from the cloud that could not be stored yet (their parent has not arrived). */
+  parkedCount(): number {
+    return (this.db.prepare('SELECT COUNT(*) AS c FROM sync_parked').get() as { c: number }).c;
   }
 
   openConflictCount(): number {

@@ -33,12 +33,12 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const f = useReportFilters('last7');
 
-  const cur = useQuery<Overview>(`/api/analytics/overview?${f.qs()}`);
+  const cur = useQuery<Overview>(`/api/analytics/overview?${f.qs()}`, undefined, 60_000);
   const prev = useQuery<Overview>(`/api/analytics/overview?${f.qs(f.prev)}`);
   const trend = useQuery<DailyRow[]>(`/api/analytics/trends?${f.qs()}`);
   const brk = useQuery<Breakdown>(`/api/analytics/breakdown?${f.qs()}&limit=8`);
   const hourly = useQuery<HourRow[]>(`/api/analytics/hourly?${f.qs()}`);
-  const snap = useQuery<Snapshot>(`/api/analytics/snapshot?asOf=${localToday()}`);
+  const snap = useQuery<Snapshot>(`/api/analytics/snapshot?asOf=${localToday()}`, undefined, 60_000);
   const { data: dues, loading: duesLoading } = useQuery<UpcomingDue[]>(`/api/dashboard/upcoming-dues?asOf=${localToday()}`);
   const { data: lowStock, loading: lowLoading } = useQuery<LowStockItem[]>('/api/dashboard/low-stock');
 

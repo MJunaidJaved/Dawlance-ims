@@ -1,23 +1,29 @@
+/**
+ * Every table that travels between the branch PC and the cloud, in dependency order: a table appears
+ * after the tables its foreign keys point at, so applying a batch in this order never meets a missing parent.
+ * Names are the real table names (they must match the SQLite and Postgres schemas exactly).
+ */
 export const SYNCED_TABLES = [
   'branches',
-  'users',
   'roles',
-  'role_permissions',
+  'users',
   'devices',
   'categories',
   'products',
   'suppliers',
-  'stock_units',
   'customers',
   'guarantors',
-  'customer_guarantors',
   'plan_templates',
   'settings',
+  'payment_accounts',
+  'plan_template_scopes',
+  'product_plan_prices',
   'purchases',
   'purchase_items',
+  'stock_units',
   'stock_movements',
-  'transfers',
-  'transfer_items',
+  'stock_transfers',
+  'stock_transfer_items',
   'sales',
   'sale_items',
   'installment_plans',
@@ -30,7 +36,9 @@ export const SYNCED_TABLES = [
   'repossessions',
   'reversals',
   'attachments',
-  'closings',
+  'supplier_payments',
+  'day_closings',
+  'expenses',
   'audit_log',
 ] as const;
 
@@ -39,6 +47,8 @@ export type SyncedTable = (typeof SYNCED_TABLES)[number];
 export const LOCAL_ONLY_TABLES = [
   'sync_outbox',
   'sync_state',
+  'sync_control',
+  'sync_parked',
   'document_sequences',
   'schema_migrations',
 ] as const;
@@ -61,10 +71,12 @@ export const APPEND_ONLY_TABLES = [
 
 export type AppendOnlyTable = (typeof APPEND_ONLY_TABLES)[number];
 
-export const SYNC_KEY_MAP: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  role_permissions: ['role_id', 'permission'],
-  customer_guarantors: ['customer_id', 'guarantor_id'],
-});
+
+/** Position in the dependency order; unknown tables sort last. */
+export function syncTableRank(table: string): number {
+  const i = (SYNCED_TABLES as readonly string[]).indexOf(table);
+  return i === -1 ? SYNCED_TABLES.length : i;
+}
 
 export function isAppendOnly(table: string): table is AppendOnlyTable {
   return (APPEND_ONLY_TABLES as readonly string[]).includes(table);

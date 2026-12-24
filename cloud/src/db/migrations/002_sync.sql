@@ -7,7 +7,7 @@ CREATE TABLE device_credentials (
 );
 
 -- Global sync ordering — each synced row gets a server_seq on arrival
-CREATE TABLE sync_log (
+CREATE TABLE IF NOT EXISTS sync_log (
     server_seq      BIGSERIAL PRIMARY KEY,
     table_name      TEXT NOT NULL,
     record_id       TEXT NOT NULL,
@@ -15,7 +15,7 @@ CREATE TABLE sync_log (
     operation       TEXT NOT NULL CHECK (operation IN ('insert','update')),
     received_at     TEXT NOT NULL
 );
-CREATE INDEX ix_sync_log_seq ON sync_log(server_seq);
+
 
 -- Drop the unique payment transaction_ref index
 -- (conflicts are detected and recorded instead of blocking sync)

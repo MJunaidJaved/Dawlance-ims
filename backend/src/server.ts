@@ -13,6 +13,7 @@ import { SyncScheduler } from './sync/scheduler.js';
 import { SyncPusher } from './sync/pusher.js';
 import { SyncPuller } from './sync/puller.js';
 import { SyncApplier } from './sync/applier.js';
+import { installSyncTriggers } from './sync/triggers.js';
 import { AttachmentUploader } from './sync/attachmentUploader.js';
 
 function main(): void {
@@ -31,6 +32,8 @@ function main(): void {
   if (applied.length > 0) {
     logger.info('migrations_applied', { files: applied });
   }
+  // Queue every write for the cloud automatically (same transaction as the write itself).
+  logger.info('sync_triggers_installed', { tables: installSyncTriggers(db) });
 
   // Auto-seed first-run setup (branch, device, role, admin user)
   try {
@@ -67,6 +70,7 @@ function main(): void {
         new SyncApplier(db, logger),
         new AttachmentUploader(db, cfg.CLOUD_URL, cfg.DEVICE_TOKEN, logger),
         logger,
+        dev.id,
       );
     } else {
       logger.warn('sync_disabled', { reason: 'no active device registered on this PC' });

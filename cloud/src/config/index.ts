@@ -19,6 +19,10 @@ export interface CloudConfig {
   readonly cloudinaryCloudName: string;
   readonly cloudinaryApiKey: string;
   readonly cloudinaryApiSecret: string;
+  /** Optional: lets this server clear the web app's Redis cache after a sync batch. Off unless enabled and complete. */
+  readonly cacheEnabled: boolean;
+  readonly upstashUrl?: string | undefined;
+  readonly upstashToken?: string | undefined;
 }
 
 export function loadConfig(): CloudConfig {
@@ -34,5 +38,8 @@ export function loadConfig(): CloudConfig {
     cloudinaryCloudName: requireEnv('CLOUDINARY_CLOUD_NAME'),
     cloudinaryApiKey: requireEnv('CLOUDINARY_API_KEY'),
     cloudinaryApiSecret: requireEnv('CLOUDINARY_API_SECRET'),
+    cacheEnabled: ['1', 'true'].includes(process.env['CACHE_ENABLED'] ?? ''),
+    upstashUrl: optionalEnv('UPSTASH_REDIS_REST_URL'),
+    upstashToken: optionalEnv('UPSTASH_REDIS_REST_TOKEN'),
   };
 }

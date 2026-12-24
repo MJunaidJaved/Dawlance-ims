@@ -16,7 +16,7 @@ const schema = z.object({
   DB_DRIVER: z.enum(['sqlite', 'postgres']).default('sqlite'),
   DATABASE_URL: z.string().optional(),
   // Branch-PC sync. Leave both unset to run fully offline; Sync Status then reports "not configured".
-  CLOUD_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
+  CLOUD_URL: z.preprocess(blankToUndefined, z.string().url().refine(u => u.startsWith('https://') || /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(u), 'CLOUD_URL must use https (http is only allowed for localhost)').optional()),
   DEVICE_TOKEN: z.preprocess(blankToUndefined, z.string().min(1).optional()),
   // Web only: optional Upstash Redis read-through cache. Off unless CACHE_ENABLED=1 and both values are set.
   CACHE_ENABLED: z.preprocess(v => v === '1' || v === 'true', z.boolean()).default(false),
