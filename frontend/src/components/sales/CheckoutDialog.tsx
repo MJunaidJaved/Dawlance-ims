@@ -1,3 +1,4 @@
+import { paisa, parseRupeesToPaisa, subMoney } from '@dawlance/shared';
 import { useState, useEffect } from 'react';
 import styles from './CheckoutDialog.module.css';
 
@@ -68,17 +69,18 @@ function CashForm({ subtotal, currencySymbol, onChange }: {
   currencySymbol: string;
   onChange: (v: { method: string; tendered: number; txRef: string; valid: boolean }) => void;
 }) {
-  const totalRs = Math.round(subtotal / 100);
   const [method, setMethod] = useState('cash');
-  const [tendered, setTendered] = useState(String(totalRs));
+  const [tendered, setTendered] = useState(String(Math.floor(subtotal / 100)));
   const [txRef, setTxRef] = useState('');
 
-  const tenderedNum = Number(tendered);
-  const change = tenderedNum - totalRs;
-  const valid = tenderedNum >= totalRs && (method === 'cash' || txRef.trim().length > 0);
+  // Typed rupees -> exact paisa (no floats). Cash may be more than the total (change); online must be exact.
+  const tenderedPaisa = parseRupeesToPaisa(tendered);
+  const change = tenderedPaisa === null ? 0 : subMoney(paisa(tenderedPaisa), paisa(subtotal));
+  const enough = tenderedPaisa !== null && change >= 0 && (method === 'cash' || change === 0);
+  const valid = enough && (method === 'cash' || txRef.trim().length > 0);
 
   useEffect(() => {
-    onChange({ method, tendered: tenderedNum * 100, txRef, valid });
+    onChange({ method, tendered: tenderedPaisa ?? 0, txRef, valid });
   }, [method, tendered, txRef]);
 
   return (
@@ -113,11 +115,17 @@ function CashForm({ subtotal, currencySymbol, onChange }: {
         </div>
       )}
 
-      {change > 0 && (
+      {method !== 'cash' && change > 0 && (
+        <div className={styles.changeRow}><span>Online and card payments must be for the exact total</span></div>
+      )}
+      {method === 'cash' && change > 0 && (
         <div className={styles.changeRow}>
           <span>Change Due</span>
-          <span className={styles.changeAmt}>{currencySymbol} {change.toLocaleString('en-PK')}</span>
+          <span className={styles.changeAmt}>{currencySymbol} {Math.floor(change / 100).toLocaleString('en-PK')}{change % 100 ? `.${String(change % 100).padStart(2, '0')}` : ''}</span>
         </div>
+      )}
+      {tenderedPaisa !== null && change < 0 && (
+        <div className={styles.changeRow}><span>Short by</span><span className={styles.changeAmt}>{currencySymbol} {Math.ceil(-change / 100).toLocaleString('en-PK')}</span></div>
       )}
     </div>
   );

@@ -20,6 +20,9 @@ export interface ReceiptData {
   balance?: number;
   cashierName?: string;
   paymentMethod?: string;
+  /** Cash handed over and change returned (paisa), for cash sales. */
+  amountTendered?: number;
+  changeDue?: number;
   planInfo?: string;
 }
 
@@ -184,6 +187,22 @@ export default function Receipt({ data, copyType }: { data: ReceiptData; copyTyp
         <span style={s.totalValue}>{formatRs(data.totalPayable)}</span>
       </div>
       <div style={s.divider(false)} />
+
+      {/* Cash received and change given back */}
+      {(data.amountTendered != null && data.amountTendered > 0) && (
+        <div style={{ padding: '8px 20px', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span>Cash received</span>
+            <span style={{ fontWeight: 700 }}>{formatRs(data.amountTendered)}</span>
+          </div>
+          {data.changeDue != null && data.changeDue > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>Change returned</span>
+              <span style={{ fontWeight: 700 }}>{formatRs(data.changeDue)}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Payment info */}
       {(data.amountPaid != null && data.amountPaid > 0) && (

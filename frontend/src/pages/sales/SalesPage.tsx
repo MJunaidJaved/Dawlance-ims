@@ -1,4 +1,4 @@
-﻿import {
+import {
   useState, useEffect, useRef, useContext, useCallback, useReducer, memo,
 } from 'react';
 import { addMoney, mulMoney, applyBps, ZERO_PAISA, type Paisa, type Bps } from '@dawlance/shared';
@@ -603,6 +603,7 @@ export function SalesPage() {
   const [heldInvoices, setHeldInvoices] = useState<HeldInvoice[]>(loadHeld);
   const [showHoldMenu, setShowHoldMenu] = useState(false);
   const [completedSaleNo, setCompletedSaleNo] = useState<string | null>(null);
+  const [cashResult, setCashResult] = useState<{ tendered: number; changeDue: number } | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
   const subtotal = items.reduce(
@@ -649,7 +650,9 @@ export function SalesPage() {
     advanceAmount?: number; dueDate?: string; guarantorName?: string; guarantorPhone?: string;
   }) {
     try {
-      const result = await api.post<{ id: string; saleNo: string }>('/api/sales', {
+      const result = await api.post<{ id: string; saleNo: string; tendered?: number; changeDue?: number }>('/api/sales', {
+        // cash sales: what the customer handed over and how (the server works out the change)
+        ...(payload.saleType === 'cash' ? { paymentMethod: payload.paymentMethod, amountTendered: payload.amountTendered, transactionRef: payload.transactionRef || undefined } : {}),
         customerId: payload.customerId ?? customer?.id ?? null,
         saleType: payload.saleType,
         saleDate: new Date().toISOString().slice(0, 10),
@@ -666,6 +669,7 @@ export function SalesPage() {
         })),
       });
       setCompletedSaleNo(result.saleNo);
+      setCashResult(result.tendered !== undefined ? { tendered: result.tendered, changeDue: result.changeDue ?? 0 } : null);
       setCheckout(false);
       setReceipt(true);
     } catch {
@@ -804,7 +808,7 @@ export function SalesPage() {
 
       <ReceiptModal
         open={receipt}
-        onClose={() => { setReceipt(false); setCompletedSaleNo(null); resetInvoice(); }}
+        onClose={() => { setReceipt(false); setCompletedSaleNo(null); setCashResult(null); resetInvoice(); }}
         data={receipt ? {
           saleNo: completedSaleNo ?? '',
           saleType: saleType,
@@ -817,6 +821,7 @@ export function SalesPage() {
             unit_sale_price: i.unit_sale_price,
           })),
           totalPayable: subtotal,
+          ...(cashResult ? { amountTendered: cashResult.tendered, changeDue: cashResult.changeDue } : {}),
         } : null}
         autoPrint
       />

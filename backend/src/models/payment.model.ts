@@ -22,4 +22,7 @@ export interface PaymentRow {
   readonly device_id: string;
   readonly created_at: string;
   readonly server_received_at: string | null;
+  /** Cash handed over by the customer (null for older rows). `tendered_amount - amount = change_amount`. */
+  readonly tendered_amount: number | null;
+  readonly change_amount: number;
 }

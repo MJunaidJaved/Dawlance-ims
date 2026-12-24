@@ -13,6 +13,8 @@ import { useApi } from '@/hooks/useApi.js';
 import { useQuery } from '@/hooks/useQuery.js';
 import { useToast } from '@/hooks/useToast.js';
 import { printPaymentReceipt } from '@/components/receipt/printPaymentReceipt.js';
+import { ReceivePaymentModal } from '@/components/payments/ReceivePaymentModal.js';
+import { usePermission } from '@/hooks/usePermission.js';
 
 interface Payment {
   id: string; receipt_no: string; customer_name: string | null; method: string;
@@ -38,6 +40,8 @@ export function PaymentListPage() {
   const [verifyNotes, setVerifyNotes] = useState('');
   const [verifyStatus, setVerifyStatus] = useState<'verified' | 'rejected'>('verified');
   const [saving, setSaving] = useState(false);
+  const [receiveOpen, setReceiveOpen] = useState(false);
+  const canReceive = usePermission('payment.create');
 
   const { data, loading, refetch } = useQuery<Payment[]>('/api/payments');
 
@@ -84,6 +88,7 @@ export function PaymentListPage() {
     <>
       <PageLayout
         actions={[
+          ...(canReceive ? [{ label: '+ Receive Payment', primary: true, onClick: () => setReceiveOpen(true) }] : []),
           { label: 'Verify', disabled: !selected || !selected.needs_verification || !!selected.verified, onClick: () => selected && setVerifyId(selected.id) },
           { label: 'Print Receipt', disabled: !selected, onClick: () => selected && printPaymentReceipt(selected) },
           { label: 'Refresh', onClick: () => refetch() },
@@ -116,6 +121,8 @@ export function PaymentListPage() {
           emptyMessage="No payments found"
         />
       </PageLayout>
+
+      <ReceivePaymentModal open={receiveOpen} onClose={() => setReceiveOpen(false)} onDone={refetch} />
 
       <Modal
         open={verifyId != null}

@@ -14,14 +14,14 @@ export class PaymentRepository extends BaseRepository<PaymentRow> {
       `INSERT INTO payments (id, receipt_no, branch_id, customer_id, sale_id, plan_id,
        purpose, method, amount, payment_account_id, transaction_ref, payer_name, payer_number,
        needs_verification, received_by, collected_by, received_at, notes,
-       is_opening_balance, import_batch_id, device_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       is_opening_balance, import_batch_id, device_id, created_at, tendered_amount, change_amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       row.id, row.receipt_no, row.branch_id, row.customer_id, row.sale_id, row.plan_id,
       row.purpose, row.method, row.amount, row.payment_account_id, row.transaction_ref,
       row.payer_name, row.payer_number, row.needs_verification, row.received_by,
       row.collected_by, row.received_at, row.notes, row.is_opening_balance,
-      row.import_batch_id, row.device_id, row.created_at,
+      row.import_batch_id, row.device_id, row.created_at, row.tendered_amount, row.change_amount,
     );
   }
 
@@ -44,6 +44,20 @@ export class PaymentRepository extends BaseRepository<PaymentRow> {
       'SELECT COALESCE(SUM(amount), 0) AS total FROM v_effective_payments WHERE sale_id = ?',
     ).get(saleId) as { total: number };
     return row.total;
+  }
+
+  /** Still unpaid on an installment plan (scheduled minus verified payments); undefined if the plan is unknown. */
+  planOutstanding(planId: string): number | undefined {
+    const row = this.stmt(
+      'SELECT COALESCE(total_scheduled, 0) - total_paid AS due FROM v_plan_balance WHERE plan_id = ?',
+    ).get(planId) as { due: number } | undefined;
+    return row?.due;
+  }
+
+  /** What the customer owes in total (credit + installment balance); undefined if the customer is unknown. */
+  customerBalance(customerId: string): number | undefined {
+    const row = this.stmt('SELECT balance FROM v_customer_balance WHERE customer_id = ?').get(customerId) as { balance: number } | undefined;
+    return row?.balance;
   }
 
   list(branchId: string): PaymentListRow[] {

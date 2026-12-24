@@ -8,6 +8,7 @@ import type { IdGenerator } from '../utils/id.js';
 import type { Clock } from '../utils/dates.js';
 import type { Actor } from '../types/express.js';
 import type { SaleRepository } from '../repositories/sale.repository.js';
+import { paisa, subMoney } from '@dawlance/shared';
 import { NotFoundError, ConflictError, ValidationError } from '../utils/AppError.js';
 
 interface CreatePaymentInput {
@@ -38,13 +39,33 @@ export class PaymentService {
     private readonly clock: Clock,
   ) {}
 
-  create(input: CreatePaymentInput, actor: Actor): { id: string; receiptNo: string } {
+  /** What is still owed against the thing this payment is for: the sale, else the plan, else the customer's balance. */
+  private outstandingFor(input: CreatePaymentInput): number | undefined {
+    if (input.saleId) {
+      const sale = this.saleRepo.findById(input.saleId);
+      if (!sale) throw new NotFoundError('Sale', input.saleId);
+      return subMoney(paisa(sale.total_payable), paisa(this.paymentRepo.effectivePaidForSale(input.saleId)));
+    }
+    if (input.planId && input.purpose !== 'late_fee') return this.paymentRepo.planOutstanding(input.planId);
+    if (input.customerId && input.purpose === 'credit') return this.paymentRepo.customerBalance(input.customerId);
+    return undefined;
+  }
+
+  /**
+   * `input.amount` is the money the customer handed over. If that is more than what is owed and it was
+   * cash, only what is owed is recorded and the rest is change to give back on the spot. Online and card
+   * payments cannot return change, so an overpayment there is refused.
+   */
+  create(input: CreatePaymentInput, actor: Actor): { id: string; receiptNo: string; applied: number; tendered: number; changeDue: number } {
     const paymentId = input.id ?? this.ids.next();
 
     // Idempotency: if payment already exists, return it
     const existing = this.paymentRepo.findById(paymentId);
     if (existing) {
-      return { id: existing.id, receiptNo: existing.receipt_no };
+      return {
+        id: existing.id, receiptNo: existing.receipt_no, applied: existing.amount,
+        tendered: existing.tendered_amount ?? existing.amount, changeDue: existing.change_amount,
+      };
     }
 
     // Duplicate transaction ref check
@@ -58,15 +79,16 @@ export class PaymentService {
       }
     }
 
-    if (input.saleId) {
-      const sale = this.saleRepo.findById(input.saleId);
-      if (!sale) throw new NotFoundError('Sale', input.saleId);
-      const paid = this.paymentRepo.effectivePaidForSale(input.saleId);
-      const remaining = sale.total_payable - paid;
-      if (input.amount > remaining) {
-        throw new ValidationError('OVERPAYMENT', `Payment ${input.amount} exceeds remaining balance ${remaining}`);
+    const due = this.outstandingFor(input);
+    let applied = paisa(input.amount);
+    if (due !== undefined && input.amount > due) {
+      if (input.method !== 'cash') {
+        throw new ValidationError('OVERPAYMENT', `Payment ${input.amount} exceeds the amount due ${due}. Online and card payments must be for the exact amount.`);
       }
+      if (due <= 0) throw new ValidationError('NOTHING_DUE', 'Nothing is owed on this account, so there is nothing to collect');
+      applied = paisa(due);
     }
+    const changeDue = subMoney(paisa(input.amount), applied);
 
     const device = this.deviceRepo.findById(actor.deviceId);
     if (!device) throw new NotFoundError('Device', actor.deviceId);
@@ -89,7 +111,7 @@ export class PaymentService {
         plan_id: input.planId ?? null,
         purpose: input.purpose,
         method: input.method,
-        amount: input.amount,
+        amount: applied,
         payment_account_id: input.paymentAccountId ?? null,
         transaction_ref: input.transactionRef ?? null,
         payer_name: input.payerName ?? null,
@@ -104,18 +126,20 @@ export class PaymentService {
         device_id: actor.deviceId,
         created_at: now,
         server_received_at: null,
+        tendered_amount: input.method === 'cash' ? input.amount : null,
+        change_amount: changeDue,
       });
 
       this.audit.write({
         tableName: 'payments',
         recordId: paymentId,
         action: 'insert',
-        newValues: { receipt_no: receiptNo, amount: input.amount, method: input.method },
+        newValues: { receipt_no: receiptNo, amount: applied, tendered: input.amount, change: changeDue, method: input.method },
         userId: actor.userId,
         deviceId: actor.deviceId,
       });
 
-      return { id: paymentId, receiptNo };
+      return { id: paymentId, receiptNo, applied, tendered: input.amount, changeDue };
     });
 
     return result;

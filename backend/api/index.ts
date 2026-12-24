@@ -458,6 +458,9 @@ try {
       advanceAmount: b.advanceAmount ?? b.advance_paisa ?? undefined as number | undefined,
       notes: b.notes ?? undefined as string | undefined,
       discountAmount: b.discountAmount ?? b.discount_amount ?? undefined as number | undefined,
+      paymentMethod: (b.paymentMethod ?? b.payment_method ?? 'cash') as string,
+      amountTendered: (b.amountTendered ?? b.amount_tendered ?? undefined) as number | undefined,
+      transactionRef: (b.transactionRef ?? b.transaction_ref ?? undefined) as string | undefined,
       items: ((b.items ?? []) as Record<string, unknown>[]).map(it => ({
         productId: (it.productId ?? it.product_id) as string,
         stockUnitId: (it.stockUnitId ?? it.stock_unit_id ?? null) as string | null,
@@ -482,6 +485,11 @@ try {
     const isMoney = (n: number): boolean => Number.isInteger(n) && n >= 0;
     if (!SALE_TYPES.includes(input.saleType)) {
       res.status(400).json({ error: { code: 'VALIDATION', message: 'Unknown sale type' } });
+      return;
+    }
+    const PAY_METHODS = ['cash', 'bank', 'jazzcash', 'easypaisa', 'bank_card'];
+    if (!PAY_METHODS.includes(input.paymentMethod) || (input.amountTendered !== undefined && !isMoney(Number(input.amountTendered)))) {
+      res.status(400).json({ error: { code: 'VALIDATION', message: 'Unknown payment method or amount received' } });
       return;
     }
     for (const it of input.items) {
@@ -509,7 +517,7 @@ try {
       }
     }
 
-    let result: { id: string; saleNo: string };
+    let result: { id: string; saleNo: string; receiptNo?: string; tendered?: number; changeDue?: number };
     try {
       result = await asyncUow.run(async (tx) => {
         const br = await tx.get<{ id: string; code: string }>('SELECT id, code FROM branches WHERE id = ?', [actor.branchId]);
@@ -610,6 +618,39 @@ try {
           );
         }
 
+        // A cash sale is paid on the spot: record the payment in the same transaction. Cash over the
+        // total is change, handed back now; online and card payments must be exact and wait for verification.
+        let cashReceipt: { receiptNo: string; tendered: number; changeDue: number } | undefined;
+        if (input.saleType === 'cash' && totalPayable > 0) {
+          const tendered = Number(input.amountTendered ?? totalPayable);
+          if (tendered < totalPayable) {
+            throw new ValidationError('CASH_SHORT', `Amount received (${tendered}) is less than the total (${totalPayable})`);
+          }
+          if (input.paymentMethod !== 'cash' && tendered !== totalPayable) {
+            throw new ValidationError('EXACT_AMOUNT_REQUIRED', 'Online and card payments must be for the exact total; change can only be given for cash');
+          }
+          if (input.paymentMethod !== 'cash' && !input.transactionRef) {
+            throw new ValidationError('TRANSACTION_REF_REQUIRED', 'Enter the transaction reference for a non-cash payment');
+          }
+          const changeDue = subMoney(paisa(tendered), totalPayable);
+          const rcptSeq = await tx.get<{ next_number: number }>(
+            `INSERT INTO document_sequences (device_id, doc_type, next_number)
+             VALUES (?, 'receipt', 1)
+             ON CONFLICT (device_id, doc_type) DO UPDATE SET next_number = document_sequences.next_number + 1
+             RETURNING next_number`,
+            [actor.deviceId],
+          );
+          const receiptNo = `${br.code}-${dev.code}-R${Number(rcptSeq!.next_number).toString().padStart(6, '0')}`;
+          await tx.run(
+            `INSERT INTO payments (id, receipt_no, branch_id, customer_id, sale_id, purpose, method, amount, transaction_ref,
+               needs_verification, received_by, received_at, device_id, created_at, tendered_amount, change_amount)
+             VALUES (?, ?, ?, ?, ?, 'cash_sale', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [ids.next(), receiptNo, actor.branchId, input.customerId ?? null, saleId, input.paymentMethod, totalPayable,
+             input.transactionRef ?? null, input.paymentMethod === 'cash' ? 0 : 1, actor.userId, now, actor.deviceId, now, tendered, changeDue],
+          );
+          cashReceipt = { receiptNo, tendered, changeDue };
+        }
+
         // Audit log
         await tx.run(
           `INSERT INTO audit_log (id, table_name, record_id, action, new_values, user_id, device_id, created_at)
@@ -618,7 +659,7 @@ try {
            actor.userId, actor.deviceId, now],
         );
 
-        return { id: saleId, saleNo };
+        return { id: saleId, saleNo, ...(cashReceipt ?? {}) };
       });
     } catch (err) {
       // Two identical submits can both pass the check above; the loser hits the primary key.

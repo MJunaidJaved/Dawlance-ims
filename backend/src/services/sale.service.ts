@@ -41,6 +41,8 @@ interface CreateSaleInput {
   readonly notes?: string | undefined;
   readonly discountAmount?: number | undefined;
   readonly discountApprovedBy?: string | undefined;
+  /** How a cash sale was paid. Omitted = exact cash. */
+  readonly payment?: { readonly method: 'cash' | 'bank' | 'jazzcash' | 'easypaisa' | 'bank_card'; readonly tenderedAmount?: number | undefined; readonly transactionRef?: string | undefined } | undefined;
 }
 
 export class SaleService {
@@ -60,7 +62,7 @@ export class SaleService {
     private readonly clock: Clock,
   ) {}
 
-  create(input: CreateSaleInput, actor: Actor): { id: string; saleNo: string; planId?: string } {
+  create(input: CreateSaleInput, actor: Actor): { id: string; saleNo: string; planId?: string; receiptNo?: string; tendered?: number; changeDue?: number } {
     if (input.items.length === 0) {
       throw new ValidationError('EMPTY_SALE', 'Sale must have at least one item');
     }
@@ -326,8 +328,57 @@ export class SaleService {
             device_id: actor.deviceId,
             created_at: now,
             server_received_at: null,
+            tendered_amount: null,
+            change_amount: 0,
           });
         }
+      }
+
+      // A cash sale is paid on the spot: record the payment in the same transaction so the drawer, the
+      // collections report and the day closing all see it. Cash over the total is change, handed back now.
+      let cashReceipt: { receiptNo: string; tendered: number; changeDue: number } | undefined;
+      if (input.saleType === 'cash' && totalPayable > 0) {
+        const method = input.payment?.method ?? 'cash';
+        const tendered = paisa(input.payment?.tenderedAmount ?? totalPayable);
+        if (tendered < totalPayable) {
+          throw new ValidationError('CASH_SHORT', `Amount received (${tendered}) is less than the total (${totalPayable})`);
+        }
+        if (method !== 'cash' && tendered !== totalPayable) {
+          throw new ValidationError('EXACT_AMOUNT_REQUIRED', 'Online and card payments must be for the exact total; change can only be given for cash');
+        }
+        if (method !== 'cash' && !input.payment?.transactionRef) {
+          throw new ValidationError('TRANSACTION_REF_REQUIRED', 'Enter the transaction reference for a non-cash payment');
+        }
+        const changeDue = subMoney(tendered, totalPayable);
+        const receiptNo = this.docSeq.next(actor.deviceId, 'receipt', br.code, device.code);
+        this.paymentRepo.insert({
+          id: this.ids.next(),
+          receipt_no: receiptNo,
+          branch_id: actor.branchId,
+          customer_id: input.customerId ?? null,
+          sale_id: saleId,
+          plan_id: null,
+          purpose: 'cash_sale',
+          method,
+          amount: totalPayable,
+          payment_account_id: null,
+          transaction_ref: input.payment?.transactionRef ?? null,
+          payer_name: null,
+          payer_number: null,
+          needs_verification: method === 'cash' ? 0 : 1,
+          received_by: actor.userId,
+          collected_by: null,
+          received_at: now,
+          notes: null,
+          is_opening_balance: 0,
+          import_batch_id: null,
+          device_id: actor.deviceId,
+          created_at: now,
+          server_received_at: null,
+          tendered_amount: tendered,
+          change_amount: changeDue,
+        });
+        cashReceipt = { receiptNo, tendered, changeDue };
       }
 
       this.audit.write({
@@ -339,7 +390,7 @@ export class SaleService {
         deviceId: actor.deviceId,
       });
 
-      return { id: saleId, saleNo, ...(planId !== undefined ? { planId } : {}) };
+      return { id: saleId, saleNo, ...(planId !== undefined ? { planId } : {}), ...(cashReceipt ?? {}) };
     });
   }
 

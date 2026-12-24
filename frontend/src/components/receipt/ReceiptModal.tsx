@@ -176,6 +176,22 @@ export default function ReceiptModal({ open, onClose, data, autoPrint = false }:
           </button>
         </div>
 
+        {/* Change to hand back, shown big the moment the sale completes (screen only, never printed) */}
+        {data && data.changeDue != null && data.changeDue > 0 && (
+          <div
+            className="no-print"
+            role="alert"
+            style={{
+              width: '100%', marginBottom: 16, padding: '14px 18px', borderRadius: 12, textAlign: 'center',
+              background: '#FFF3E0', border: '2px solid #F57C00', color: '#7A3E00',
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 600 }}>GIVE CHANGE TO CUSTOMER</div>
+            <div style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.2 }}>{'Rs ' + Math.round(data.changeDue / 100).toLocaleString('en-PK')}</div>
+            <div style={{ fontSize: 12 }}>Received Rs {Math.round((data.amountTendered ?? 0) / 100).toLocaleString('en-PK')}</div>
+          </div>
+        )}
+
         {/* Copy selector tabs */}
         <div
           className="no-print"

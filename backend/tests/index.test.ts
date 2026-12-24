@@ -10,3 +10,4 @@ import './analytics.test.js';
 import './backup.test.js';
 import './phase8.test.js';
 import './cache.test.js';
+import './phase9.test.js';

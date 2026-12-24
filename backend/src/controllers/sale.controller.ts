@@ -18,6 +18,9 @@ export class SaleController {
       notes: b.notes ?? undefined,
       discountAmount: b.discountAmount ?? b.discount_amount ?? undefined,
       discountApprovedBy: b.discountApprovedBy ?? b.discount_approved_by ?? undefined,
+      paymentMethod: b.paymentMethod ?? b.payment_method ?? undefined,
+      amountTendered: b.amountTendered ?? b.amount_tendered ?? undefined,
+      transactionRef: b.transactionRef ?? b.transaction_ref ?? undefined,
       items: (b.items ?? []).map((it: Record<string, unknown>) => ({
         productId: it.productId ?? it.product_id,
         stockUnitId: it.stockUnitId ?? it.stock_unit_id ?? undefined,
@@ -29,7 +32,11 @@ export class SaleController {
       })),
     };
     const input = validateBody(createSaleSchema, raw);
-    const result = this.service.create(input, req.actor!);
+    const { paymentMethod, amountTendered, transactionRef, ...sale } = input;
+    const result = this.service.create({
+      ...sale,
+      ...(paymentMethod ? { payment: { method: paymentMethod, tenderedAmount: amountTendered, transactionRef } } : amountTendered !== undefined ? { payment: { method: 'cash' as const, tenderedAmount: amountTendered } } : {}),
+    }, req.actor!);
     res.status(201).json({ data: result });
   };
 

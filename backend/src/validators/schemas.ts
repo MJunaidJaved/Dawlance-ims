@@ -19,6 +19,9 @@ export const createSaleSchema = z.object({
   notes: z.string().max(2000).nullish().transform(nullToUndef),
   discountAmount: nonNegInt.optional(),
   discountApprovedBy: uuid.nullish().transform(nullToUndef),
+  paymentMethod: z.enum(['cash', 'bank', 'jazzcash', 'easypaisa', 'bank_card']).optional(),
+  amountTendered: nonNegInt.optional(),
+  transactionRef: z.string().min(1).max(100).nullish().transform(nullToUndef),
   items: z.array(z.object({
     productId: uuid,
     stockUnitId: uuid.nullish().transform(nullToUndef),
