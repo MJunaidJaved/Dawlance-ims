@@ -41,6 +41,15 @@ export async function runScenarios({ call, check, pool, assert }) {
     const cash = r.body.data.collections.filter(c => c.method === 'cash').reduce((s, c) => s + c.amount, 0);
     assert.equal(cash, 10000000);
   });
+  await check('PREVIOUS DASHBOARD BUILD still gets real numbers (website and API deploy separately)', async () => {
+    const sum = await call('GET', `/api/dashboard/summary?asOf=${today}`);
+    assert.equal(sum.status, 200);
+    assert.equal(sum.body.data.today_sales_count, 1);
+    assert.equal(sum.body.data.today_sales_amount, 10000000);
+    const list = await call('GET', `/api/dashboard/today-sales?asOf=${today}`);
+    assert.equal(list.body.data.length, 1);
+    assert.equal(list.body.data[0].total_payable, 10000000);
+  });
   await check('TRENDS chart has today', async () => {
     const r = await call('GET', `/api/analytics/trends?${q}`);
     assert.deepEqual(r.body.data.map(d => [d.date, d.revenue]), [[today, 10000000]]);

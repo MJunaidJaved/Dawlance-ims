@@ -102,6 +102,10 @@ export interface CashPosition {
   cash_in: number; cash_out: number; expenses_cash: number; supplier_cash: number; refunds_cash: number;
 }
 
+export interface TodaySaleRow {
+  id: string; sale_no: string; sale_type: string; total_payable: number; created_at: string; customer_name: string | null;
+}
+
 export interface UpcomingDueRow {
   schedule_id: string; plan_id: string; customer_name: string | null; due_date: string;
   seq_no: number; amount_due: number;
@@ -647,5 +651,27 @@ export class AnalyticsRepository {
       [branchId, limit],
     );
     return rows.map(r => coerce(r, ['reorder_level', 'qty_on_hand']));
+  }
+
+  /** Live installment plans, for the older dashboard's "Active Installments" card. */
+  async activePlanCount(branchId: string): Promise<number> {
+    const row = await this.driver.get<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM installment_plans ip JOIN sales s ON s.id = ip.sale_id
+       WHERE ip.status = 'active' AND s.branch_id = ? AND NOT EXISTS (SELECT 1 FROM reversals rv WHERE rv.ref_type = 'sale' AND rv.ref_id = s.id)`,
+      [branchId],
+    );
+    return num(row?.n);
+  }
+
+  /** Sales made on one shop day, newest first (the older dashboard's "Today's Sales" list). */
+  async salesOn(branchId: string, date: string, limit: number): Promise<TodaySaleRow[]> {
+    const rows = await this.driver.all<TodaySaleRow>(
+      `SELECT s.id, s.sale_no, s.sale_type, s.total_payable, s.created_at, c.full_name AS customer_name
+       FROM sales s LEFT JOIN customers c ON c.id = s.customer_id
+       WHERE s.branch_id = ? AND s.sale_date = ? AND s.is_opening_balance = 0 AND ${NOT_REVERSED_SALE}
+       ORDER BY s.created_at DESC LIMIT ?`,
+      [branchId, date, limit],
+    );
+    return rows.map(r => coerce(r, ['total_payable']));
   }
 }

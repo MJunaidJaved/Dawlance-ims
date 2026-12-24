@@ -112,6 +112,32 @@ export class AnalyticsService {
     return this.repo.upcomingDues(branchId, addDays(asOf ?? this.today(), UPCOMING_DAYS), DASHBOARD_LIST_LIMIT);
   }
 
+  /**
+   * The four numbers and the sales list the previous dashboard asked for. Kept because the website and the API are
+   * deployed separately: a browser still running the old build would otherwise get an empty answer and show zeros.
+   * Remove once no old build is in use.
+   */
+  async legacySummary(branchId: string, asOf: string | undefined) {
+    const day = asOf ?? this.today();
+    const [overview, snap, low, plans] = await Promise.all([
+      this.overview({ branchId, from: day, to: day }),
+      this.snapshot(branchId, day),
+      this.repo.lowStockItems(branchId, 1000),
+      this.repo.activePlanCount(branchId),
+    ]);
+    return {
+      today_sales_count: overview.totals.sales_count,
+      today_sales_amount: overview.totals.revenue,
+      outstanding_credit: snap.receivables.outstanding,
+      active_installments: plans,
+      low_stock_count: low.length,
+    };
+  }
+
+  legacyTodaySales(branchId: string, asOf: string | undefined) {
+    return this.repo.salesOn(branchId, asOf ?? this.today(), DASHBOARD_LIST_LIMIT);
+  }
+
   lowStock(branchId: string) {
     return this.repo.lowStockItems(branchId, DASHBOARD_LIST_LIMIT);
   }

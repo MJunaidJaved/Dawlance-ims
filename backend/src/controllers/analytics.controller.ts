@@ -102,6 +102,14 @@ export class AnalyticsController {
     res.json({ data: await this.service.upcomingDues(req.actor!.branchId, this.asOf(req)) });
   };
 
+  legacySummary = async (req: Request, res: Response): Promise<void> => {
+    res.json({ data: await this.service.legacySummary(req.actor!.branchId, this.asOf(req)) });
+  };
+
+  legacyTodaySales = async (req: Request, res: Response): Promise<void> => {
+    res.json({ data: await this.service.legacyTodaySales(req.actor!.branchId, this.asOf(req)) });
+  };
+
   lowStock = async (req: Request, res: Response): Promise<void> => {
     res.json({ data: await this.service.lowStock(req.actor!.branchId) });
   };
