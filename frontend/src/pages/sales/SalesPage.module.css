@@ -221,8 +221,6 @@
 .invoiceTitle {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--color-white);
 }
 
@@ -537,7 +535,6 @@
 .saleTypeLabel {
   font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
   color: var(--color-gray-500);
   margin-bottom: 4px;
 }
@@ -695,7 +692,6 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--color-gray-600);
-  text-transform: uppercase;
   margin-bottom: 2px;
 }
 

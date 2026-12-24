@@ -46,3 +46,25 @@
 @media (prefers-reduced-motion: reduce) {
   .toast { animation: none; }
 }
+
+@media (max-width: 768px) {
+  .container {
+    top: auto;
+    bottom: 1rem;
+    right: 1rem;
+    left: 1rem;
+    max-width: none;
+  }
+
+  .toast {
+    border-radius: 10px;
+    font-size: 0.9375rem;
+    padding: 0.875rem 1rem;
+    animation: slideUp 0.2s ease-out;
+  }
+
+  @keyframes slideUp {
+    from { transform: translateY(100%); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+}

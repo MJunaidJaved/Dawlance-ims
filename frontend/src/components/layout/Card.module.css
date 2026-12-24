@@ -19,3 +19,15 @@
 .noPad {
   padding: 0;
 }
+
+@media (max-width: 768px) {
+  .card {
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    box-shadow: none;
+  }
+
+  .header { padding: 0.75rem 1rem; }
+  .body { padding: 1rem; }
+}

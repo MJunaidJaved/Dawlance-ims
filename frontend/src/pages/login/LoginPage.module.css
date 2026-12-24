@@ -10,41 +10,39 @@
 
 .card {
   background: var(--color-white);
-  border: 1px solid var(--color-gray-300);
-  width: min(320px, 100%);
+  border: none;
+  border-radius: var(--radius-lg);
+  width: min(380px, calc(100% - 32px));
   padding: 0;
   overflow: hidden;
+  box-shadow: var(--shadow-lg);
 }
 
 .header {
   background: var(--color-primary);
-  padding: 20px 24px 16px;
+  padding: 28px 24px 20px;
   text-align: center;
 }
 
 .logo {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 800;
   color: var(--color-white);
-  letter-spacing: 0.05em;
+  letter-spacing: 0.02em;
 }
 
 .subtitle {
-  font-size: 11px;
-  color: rgba(255,255,255,0.65);
-  margin-top: 4px;
+  font-size: 12px;
+  color: rgba(255,255,255,0.8);
+  margin-top: 6px;
 }
 
 .body {
-  padding: 20px 24px;
+  padding: 24px;
 }
 
 .title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--color-black);
-  margin-bottom: 16px;
-  text-align: center;
+  display: none;
 }
 
 .fields {

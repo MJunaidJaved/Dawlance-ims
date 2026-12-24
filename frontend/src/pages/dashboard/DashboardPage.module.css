@@ -41,10 +41,15 @@
 
 .panels {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 2fr 1fr;
+  grid-template-rows: 1fr 1fr;
   gap: 8px;
   flex: 1;
   min-height: 0;
+}
+
+.panels > :first-child {
+  grid-row: 1 / -1;
 }
 
 .panel {
@@ -59,17 +64,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 10px;
-  background: var(--color-gray-50);
+  padding: 8px 12px;
+  background: var(--color-white);
   border-bottom: 1px solid var(--color-gray-200);
+  border-left: 3px solid var(--color-brand-600);
   flex-shrink: 0;
 }
 
 .panelTitle {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--color-gray-700);
 }
 
