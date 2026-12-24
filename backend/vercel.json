@@ -5,7 +5,7 @@
       "src": "api/index.ts",
       "use": "@vercel/node",
       "config": {
-        "includeFiles": ["src/**", "../shared/src/**", "../package.json", "../package-lock.json"]
+        "includeFiles": ["src/**", "../shared/src/**", "../shared/dist/**", "../shared/package.json", "../package.json", "../package-lock.json"]
       }
     }
   ],
