@@ -224,7 +224,7 @@ function VirtualProductGrid({
     const observer = new ResizeObserver(entries => {
       const w = entries[0]?.contentRect.width ?? 0;
       const isMobile = window.innerWidth <= 768;
-      setColumns(isMobile ? 2 : Math.max(2, Math.min(Math.floor(w / 163), 8)));
+      setColumns(isMobile ? 3 : Math.max(2, Math.min(Math.floor(w / 163), 8)));
     });
     observer.observe(parentRef.current);
     return () => observer.disconnect();
@@ -694,7 +694,6 @@ export function SalesPage() {
             mobileHidden: true,
           },
           { label: 'Returns', onClick: () => navigate('/sales/returns'), mobileHidden: true },
-          { label: 'History', onClick: () => navigate('/sales/history') },
         ]}
       />
 

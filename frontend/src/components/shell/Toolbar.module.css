@@ -109,6 +109,6 @@
   .toolbar { height: auto; min-height: 44px; padding: 6px 8px; gap: 6px; flex-wrap: wrap; }
   .btn { height: 36px; padding: 0 12px; font-size: 13px; border-radius: 6px; }
   .searchInput { width: 100%; min-width: 120px; height: 40px; font-size: 16px; border-radius: 8px; }
-  .search { flex: 1; min-width: 120px; order: -1; width: 100%; }
+  .search { flex: 0 0 70%; min-width: 120px; order: -1; }
   .mobileHidden { display: none; }
 }
