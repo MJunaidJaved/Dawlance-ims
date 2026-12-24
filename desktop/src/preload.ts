@@ -8,6 +8,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   printReceipt: (html: string) =>
     ipcRenderer.invoke('print-receipt', html) as Promise<void>,
 
+  printEscPos: (payload: { data: unknown; copyTypes: string[]; printerName?: string }) =>
+    ipcRenderer.invoke('print-escpos', payload) as Promise<{ success: boolean; error?: string }>,
+
+  listPrinters: () =>
+    ipcRenderer.invoke('list-printers') as Promise<string[]>,
+
   selectFile: (filters: { name: string; extensions: string[] }[]) =>
     ipcRenderer.invoke('select-file', filters) as Promise<string | null>,
 

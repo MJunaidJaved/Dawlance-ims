@@ -141,6 +141,87 @@ img { max-width: 100%; display: block; }
 ::-webkit-scrollbar-thumb:hover { background: var(--color-gray-500); }
 
 /* ── Mobile overrides ── */
+/* ── Print — receipt on thermal roll ── */
+@media print {
+  html, body {
+    overflow: visible !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+  }
+
+  *:has(#printable-area) {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
+  body *:not(:has(#printable-area)):not(#printable-area):not(#printable-area *) {
+    display: none !important;
+  }
+
+  body * { visibility: hidden; }
+  #printable-area, #printable-area * { visibility: visible; }
+
+  .print-root {
+    position: static !important;
+    overflow: visible !important;
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    width: auto !important;
+    max-width: none !important;
+    background: none !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    inset: auto !important;
+  }
+
+  #printable-area {
+    width: var(--receipt-width, 72mm) !important;
+    margin: 0 auto !important;
+  }
+
+  .receipt-copy {
+    width: var(--receipt-width, 72mm) !important;
+    max-width: var(--receipt-width, 72mm) !important;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    page-break-after: always;
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+
+  .no-print { display: none !important; }
+}
+
+.measuring-print {
+  width: var(--receipt-width, 72mm) !important;
+  margin: 0 auto !important;
+}
+.measuring-print,
+.measuring-print * {
+  overflow: visible !important;
+  overflow-wrap: break-word !important;
+  word-break: break-word !important;
+}
+.measuring-print .receipt-copy {
+  width: var(--receipt-width, 72mm) !important;
+  max-width: var(--receipt-width, 72mm) !important;
+  margin: 0 auto !important;
+}
+
+/* ── Mobile overrides ── */
 @media (max-width: 768px) {
   html { font-size: 14px; }
   body {

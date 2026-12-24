@@ -4,6 +4,8 @@ import type { ChildProcessWithoutNullStreams } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as net from 'net';
+import { buildReceiptBuffer } from './escpos-receipt.js';
+import { printRawBuffer } from './print-raw-windows.js';
 
 const IS_DEV = !app.isPackaged;
 
@@ -201,6 +203,26 @@ ipcMain.handle('print-receipt', async (_event, html: string) => {
       resolve();
     });
   });
+});
+
+ipcMain.handle('list-printers', async () => {
+  if (!mainWindow) return [];
+  const printers = await mainWindow.webContents.getPrintersAsync();
+  return printers.map(p => p.name);
+});
+
+ipcMain.handle('print-escpos', async (_event, payload: { data: any; copyTypes: string[]; printerName?: string }) => {
+  try {
+    const printerName = payload.printerName;
+    if (!printerName) {
+      return { success: false, error: 'No printer selected' };
+    }
+    const buffer = buildReceiptBuffer(payload.data, payload.copyTypes, 80);
+    await printRawBuffer(buffer, printerName);
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: (err as Error).message };
+  }
 });
 
 ipcMain.handle('select-file', async (_event, filters: { name: string; extensions: string[] }[]) => {

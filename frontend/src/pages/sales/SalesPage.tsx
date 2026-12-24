@@ -19,7 +19,8 @@ import { getProductImagePath } from '@/utils/getAssetPath.js';
 import { resizeCloud } from '@/utils/catalog.js';
 import { ProductDetailModal } from '@/components/sales/ProductDetailModal.js';
 import { CheckoutDialog } from '@/components/sales/CheckoutDialog.js';
-import { printReceipt } from '@/utils/receipt.js';
+import ReceiptModal from '@/components/receipt/ReceiptModal.js';
+import type { ReceiptData } from '@/components/receipt/Receipt.js';
 import styles from './SalesPage.module.css';
 
 /* ── Types ── */
@@ -801,32 +802,24 @@ export function SalesPage() {
         onComplete={completeSale}
       />
 
-      <Modal open={receipt} onClose={() => { setReceipt(false); setCompletedSaleNo(null); resetInvoice(); }} title="Sale Complete" size="sm">
-        <div className={styles.receiptBody}>
-          <div className={styles.receiptIcon}>✓</div>
-          <div className={styles.receiptTitle}>Sale Recorded</div>
-          <div className={styles.receiptSub}><MoneyDisplay amount={subtotal} size="md" /></div>
-          <div className={styles.receiptActions}>
-            <Button variant="secondary" onClick={() => {
-              printReceipt({
-                saleNo: completedSaleNo ?? '',
-                customerName: customer?.full_name,
-                customerPhone: customer?.phone,
-                items: items.map(i => ({
-                  product_name: i.product_name,
-                  model_code: i.model_code,
-                  quantity: i.quantity,
-                  unit_sale_price: i.unit_sale_price,
-                })),
-                totalPayable: subtotal,
-              });
-            }}>
-              Print Receipt
-            </Button>
-            <Button onClick={() => { setReceipt(false); resetInvoice(); }}>New Sale</Button>
-          </div>
-        </div>
-      </Modal>
+      <ReceiptModal
+        open={receipt}
+        onClose={() => { setReceipt(false); setCompletedSaleNo(null); resetInvoice(); }}
+        data={receipt ? {
+          saleNo: completedSaleNo ?? '',
+          saleType: saleType,
+          customerName: customer?.full_name,
+          customerPhone: customer?.phone,
+          items: items.map(i => ({
+            product_name: i.product_name,
+            model_code: i.model_code,
+            quantity: i.quantity,
+            unit_sale_price: i.unit_sale_price,
+          })),
+          totalPayable: subtotal,
+        } : null}
+        autoPrint
+      />
     </div>
   );
 }
