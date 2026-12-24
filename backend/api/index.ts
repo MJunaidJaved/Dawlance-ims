@@ -166,7 +166,8 @@ try {
   const { analyticsRoutes } = await import('../src/routes/analytics.routes.js');
   const { dashboardRoutes } = await import('../src/routes/dashboard.routes.js');
   const { createReadCache } = await import('../src/cache/factory.js');
-  const { ValidationError } = await import('../src/utils/AppError.js');
+  const { ValidationError, ConflictError } = await import('../src/utils/AppError.js');
+  const { createCustomerSchema, validateBody } = await import('../src/validators/schemas.js');
   const { cachedGet, invalidateOnWrite } = await import('../src/middlewares/cacheRoute.js');
   const { LoginThrottle, LOGIN_WINDOW_MINUTES } = await import('../src/auth/loginThrottle.js');
   const { LoginAttemptRepository } = await import('../src/repositories/loginAttempt.repository.js');
@@ -407,6 +408,58 @@ try {
        ORDER BY c.full_name`,
     );
     res.json({ data: rows });
+  }));
+
+  // Create a customer (same fields and rules as the desktop: phone is unique, the client id makes a retry safe).
+  app.post('/api/customers', guard.require('customer.create'), asyncRoute(async (req: Request, res: Response) => {
+    const actor = req.actor!;
+    const input = validateBody(createCustomerSchema, req.body);
+    const customerId = input.id ?? ids.next();
+
+    const find = (id: string) => driver.get<{ id: string; customer_code: string }>('SELECT id, customer_code FROM customers WHERE id = ?', [id]);
+    const existing = await find(customerId);
+    if (existing) { res.status(201).json({ data: { id: existing.id, customerCode: existing.customer_code } }); return; }
+
+    const samePhone = await driver.get<{ id: string }>('SELECT id FROM customers WHERE phone = ? AND deleted_at IS NULL', [input.phone]);
+    if (samePhone) throw new ConflictError('DUPLICATE_PHONE', `A customer with phone ${input.phone} already exists`);
+
+    try {
+      const result = await asyncUow.run(async (tx) => {
+        const br = await tx.get<{ code: string }>('SELECT code FROM branches WHERE id = ?', [actor.branchId]);
+        const dev = await tx.get<{ code: string }>('SELECT code FROM devices WHERE id = ?', [actor.deviceId]);
+        if (!br || !dev) throw new ValidationError('NOT_CONFIGURED', 'This site has no branch or device set up yet');
+        const seq = await tx.get<{ next_number: number }>(
+          `INSERT INTO document_sequences (device_id, doc_type, next_number) VALUES (?, 'customer', 1)
+           ON CONFLICT (device_id, doc_type) DO UPDATE SET next_number = document_sequences.next_number + 1
+           RETURNING next_number`,
+          [actor.deviceId],
+        );
+        const customerCode = `${br.code}-${dev.code}-C${Number(seq!.next_number).toString().padStart(6, '0')}`;
+        const now = clock.nowIso();
+        await tx.run(
+          `INSERT INTO customers (id, customer_code, full_name, father_or_husband, cnic, phone, phone_alt, address, work_address,
+             occupation, monthly_income, credit_limit, status, notes, home_branch_id, created_by, device_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)`,
+          [customerId, customerCode, input.fullName, input.fatherOrHusband ?? null, input.cnic ?? null, input.phone, input.phoneAlt ?? null,
+           input.address ?? null, input.workAddress ?? null, input.occupation ?? null, input.monthlyIncome ?? null, input.creditLimit ?? null,
+           input.notes ?? null, actor.branchId, actor.userId, actor.deviceId, now, now],
+        );
+        await tx.run(
+          `INSERT INTO audit_log (id, table_name, record_id, action, new_values, user_id, device_id, created_at)
+           VALUES (?, 'customers', ?, 'insert', ?, ?, ?, ?)`,
+          [ids.next(), customerId, JSON.stringify({ full_name: input.fullName, phone: input.phone }), actor.userId, actor.deviceId, now],
+        );
+        return { id: customerId, customerCode };
+      });
+      res.status(201).json({ data: result });
+    } catch (err) {
+      // A double tap sends the same id twice; the loser hits the primary key. Answer like the idempotency check does.
+      if ((err as { code?: string }).code === '23505') {
+        const dup = await find(customerId);
+        if (dup) { res.status(201).json({ data: { id: dup.id, customerCode: dup.customer_code } }); return; }
+      }
+      throw err;
+    }
   }));
 
   // ── Sales ────────────────────────────────────────────────────────────
