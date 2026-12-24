@@ -8,7 +8,7 @@ export type PgPool = pg.Pool;
  * we disable them here. Use this for all application queries.
  */
 export function createPool(databasePoolUrl: string): PgPool {
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: databasePoolUrl,
     max: 10,
     idleTimeoutMillis: 30_000,
@@ -16,6 +16,9 @@ export function createPool(databasePoolUrl: string): PgPool {
     // Supabase transaction pooler does not support prepared statements
     allowExitOnIdle: true,
   });
+  // A connection the pooler drops while idle emits 'error'; with no listener Node treats it as fatal and the server dies.
+  pool.on('error', (e: Error) => console.error('[POOL] idle connection error:', e.message));
+  return pool;
 }
 
 /**

@@ -5,11 +5,23 @@
       "src": "api/index.ts",
       "use": "@vercel/node",
       "config": {
-        "includeFiles": ["src/**", "../shared/src/**", "../shared/package.json", "../package.json", "../package-lock.json"]
+        "includeFiles": [
+          "src/**",
+          "../shared/src/**",
+          "../shared/package.json",
+          "../package.json",
+          "../package-lock.json"
+        ]
       }
     }
   ],
   "routes": [
-    { "src": "/(.*)", "dest": "api/index.ts" }
+    {
+      "src": "/(.*)",
+      "dest": "api/index.ts"
+    }
+  ],
+  "regions": [
+    "sin1"
   ]
 }

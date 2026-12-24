@@ -1,3 +1,5 @@
+import { runtimeDatabaseUrl } from '../db/poolUrl.js';
+
 function requireEnv(name: string): string {
   const val = process.env[name];
   if (!val) throw new Error(`Missing required env var: ${name}`);
@@ -27,7 +29,7 @@ export interface CloudConfig {
 
 export function loadConfig(): CloudConfig {
   const databaseUrl = requireEnv('DATABASE_URL');
-  const databasePoolUrl = optionalEnv('DATABASE_POOL_URL') ?? databaseUrl;
+  const databasePoolUrl = runtimeDatabaseUrl(databaseUrl, optionalEnv('DATABASE_POOL_URL'));
 
   return {
     port: Number(process.env['PORT'] ?? '4000'),

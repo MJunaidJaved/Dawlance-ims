@@ -169,3 +169,14 @@ describe('web cache invalidation after a sync batch', () => {
     await assert.doesNotReject(failingLookup.bumpBranch());
   });
 });
+
+import { runtimeDatabaseUrl } from '../src/db/poolUrl.js';
+describe('runtimeDatabaseUrl (cloud)', () => {
+  const session = 'postgresql://postgres.abc:pw@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres';
+  it('uses the transaction pooler for a Supabase pooler address, honours an explicit pool address, leaves others alone', () => {
+    assert.match(runtimeDatabaseUrl(session, undefined), /:6543\/postgres$/);
+    assert.equal(runtimeDatabaseUrl(session, 'postgresql://x@h:6543/db'), 'postgresql://x@h:6543/db');
+    assert.equal(runtimeDatabaseUrl('postgres://u:p@localhost:5432/d', undefined), 'postgres://u:p@localhost:5432/d');
+    assert.equal(runtimeDatabaseUrl('garbage', undefined), 'garbage');
+  });
+});

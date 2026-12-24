@@ -198,3 +198,29 @@ describe('LoginThrottle', () => {
     assert.equal(await later.isBlocked(key), false, 'a new window starts at 1 failure, not 11');
   });
 });
+
+import { runtimeDatabaseUrl } from '../src/db/poolUrl.js';
+
+describe('runtimeDatabaseUrl: the website must not use the 15-client session pooler', () => {
+  const pooler = 'postgresql://postgres.abc:pw@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres';
+  it('switches a Supabase pooler address from the session port to the transaction port', () => {
+    assert.equal(runtimeDatabaseUrl({ DATABASE_URL: pooler }), 'postgresql://postgres.abc:pw@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres');
+    assert.equal(runtimeDatabaseUrl({ DATABASE_URL: pooler.replace(':5432', '') }), 'postgresql://postgres.abc:pw@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres');
+  });
+  it('keeps query parameters and credentials intact', () => {
+    const out = runtimeDatabaseUrl({ DATABASE_URL: `${pooler}?sslmode=require` })!;
+    assert.match(out, /:6543\/postgres\?sslmode=require$/);
+    assert.match(out, /postgres\.abc:pw@/);
+  });
+  it('an explicit pool address always wins', () => {
+    assert.equal(runtimeDatabaseUrl({ DATABASE_POOL_URL: 'postgresql://x@h:6543/db', DATABASE_URL: pooler }), 'postgresql://x@h:6543/db');
+  });
+  it('leaves everything else exactly as given (already 6543, a direct database, a local one, nothing at all)', () => {
+    const tx = pooler.replace(':5432', ':6543');
+    assert.equal(runtimeDatabaseUrl({ DATABASE_URL: tx }), tx);
+    for (const u of ['postgresql://postgres:pw@db.abc.supabase.co:5432/postgres', 'postgres://postgres:pw@localhost:5432/dawlance']) assert.equal(runtimeDatabaseUrl({ DATABASE_URL: u }), u);
+    assert.equal(runtimeDatabaseUrl({}), undefined);
+    assert.equal(runtimeDatabaseUrl({ DATABASE_URL: 'not a url' }), 'not a url');
+    assert.equal(runtimeDatabaseUrl({ DATABASE_POOL_URL: '  ', DATABASE_URL: pooler }), pooler.replace(':5432', ':6543'));
+  });
+});
