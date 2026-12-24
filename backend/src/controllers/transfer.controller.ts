@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import type { TransferService } from '../services/transfer.service.js';
+import { sendTransferSchema, validateBody } from '../validators/schemas.js';
 
 export class TransferController {
   constructor(private readonly service: TransferService) {}
@@ -10,7 +11,8 @@ export class TransferController {
   };
 
   send = (req: Request, res: Response): void => {
-    const result = this.service.send(req.body, req.actor!);
+    const input = validateBody(sendTransferSchema, req.body);
+    const result = this.service.send(input, req.actor!);
     res.status(201).json({ data: result });
   };
 

@@ -4,6 +4,7 @@ import type { CustomerRepository } from '../repositories/customer.repository.js'
 import type { SaleRepository } from '../repositories/sale.repository.js';
 import type { PaymentRepository } from '../repositories/payment.repository.js';
 import type { InstallmentRepository } from '../repositories/installment.repository.js';
+import { createCustomerSchema, validateBody } from '../validators/schemas.js';
 
 export class CustomerController {
   constructor(
@@ -15,7 +16,23 @@ export class CustomerController {
   ) {}
 
   create = (req: Request, res: Response): void => {
-    const result = this.service.create(req.body, req.actor!);
+    const b = req.body;
+    const raw = {
+      id: b.id ?? undefined,
+      fullName: b.fullName ?? b.full_name,
+      fatherOrHusband: b.fatherOrHusband ?? b.father_or_husband ?? undefined,
+      cnic: b.cnic ? String(b.cnic).replace(/\D/g, '') : undefined,
+      phone: b.phone,
+      phoneAlt: b.phoneAlt ?? b.phone_alt ?? undefined,
+      address: b.address ?? undefined,
+      workAddress: b.workAddress ?? b.work_address ?? undefined,
+      occupation: b.occupation ?? undefined,
+      monthlyIncome: b.monthlyIncome ?? b.monthly_income ?? undefined,
+      creditLimit: b.creditLimit ?? b.credit_limit ?? undefined,
+      notes: b.notes ?? undefined,
+    };
+    const input = validateBody(createCustomerSchema, raw);
+    const result = this.service.create(input, req.actor!);
     res.status(201).json({ data: result });
   };
 

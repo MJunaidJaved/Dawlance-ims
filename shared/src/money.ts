@@ -29,6 +29,7 @@ export const ZERO_BPS = 0 as Bps;
 export const addMoney = (a: Paisa, b: Paisa): Paisa => (a + b) as Paisa;
 export const subMoney = (a: Paisa, b: Paisa): Paisa => (a - b) as Paisa;
 export const mulMoney = (a: Paisa, k: number): Paisa => paisa(roundHalfUp(a * k));
+export const divMoney = (a: Paisa, k: number): Paisa => paisa(Math.floor(a / k));
 export const maxMoney = (a: Paisa, b: Paisa): Paisa => (a > b ? a : b);
 export const minMoney = (a: Paisa, b: Paisa): Paisa => (a < b ? a : b);
 export const cmpMoney = (a: Paisa, b: Paisa): -1 | 0 | 1 =>

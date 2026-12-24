@@ -14,7 +14,7 @@ import type { Clock } from '../utils/dates.js';
 import type { Actor } from '../types/express.js';
 import { NotFoundError, ValidationError } from '../utils/AppError.js';
 import {
-  paisa, subMoney, addMoney, mulMoney, type Paisa, ZERO_PAISA,
+  paisa, subMoney, addMoney, mulMoney, divMoney, type Paisa, ZERO_PAISA,
   buildSchedule,
   type PlanTermsSnapshot,
 } from '@dawlance/shared';
@@ -50,7 +50,7 @@ export class SaleService {
     private readonly paymentRepo: PaymentRepository,
     private readonly inventoryRepo: InventoryRepository,
     private readonly planTemplateRepo: PlanTemplateRepository,
-    _customerRepo: CustomerRepository,
+    private readonly customerRepo: CustomerRepository,
     private readonly docSeq: DocSequenceRepository,
     private readonly deviceRepo: DeviceRepository,
     private readonly branchRepo: BranchRepository,
@@ -66,6 +66,21 @@ export class SaleService {
     }
     if (input.saleType !== 'cash' && !input.customerId) {
       throw new ValidationError('CUSTOMER_REQUIRED', 'Customer is required for non-cash sales');
+    }
+
+    if (input.customerId && input.saleType !== 'cash') {
+      const cust = this.customerRepo.findByIdFull(input.customerId);
+      if (!cust) throw new NotFoundError('Customer', input.customerId);
+      if (cust.status === 'blacklisted') {
+        throw new ValidationError('CUSTOMER_BLACKLISTED', 'Cannot create non-cash sale for a blacklisted customer');
+      }
+      if (cust.credit_limit != null && cust.credit_limit > 0 && input.saleType === 'credit') {
+        const currentBalance = cust.balance ?? 0;
+        const saleTotal = input.items.reduce((sum, it) => sum + it.unitSalePrice * it.quantity, 0);
+        if (currentBalance + saleTotal > cust.credit_limit) {
+          throw new ValidationError('CREDIT_LIMIT_EXCEEDED', 'Sale would exceed the customer credit limit');
+        }
+      }
     }
 
     const saleId = input.id ?? this.ids.next();
@@ -156,6 +171,17 @@ export class SaleService {
         server_received_at: null,
       });
 
+      // Re-verify stock inside transaction to prevent TOCTOU race
+      for (const ir of itemRows) {
+        const currentStock = this.inventoryRepo.stockOnHand(actor.branchId, ir.product_id);
+        if (currentStock < ir.quantity) {
+          throw new ValidationError(
+            'INSUFFICIENT_STOCK',
+            `Stock depleted for product ${ir.product_id}. Available: ${currentStock}, requested: ${ir.quantity}`,
+          );
+        }
+      }
+
       for (const ir of itemRows) {
         this.saleRepo.insertItem(ir);
 
@@ -209,7 +235,7 @@ export class SaleService {
         const financedAmount = subMoney(totalPayable, advanceAmount);
 
         const months = tmpl.installments_count ?? 12;
-        const installmentAmount = paisa(Math.floor(financedAmount / months));
+        const installmentAmount = divMoney(financedAmount, months);
 
         // Build terms snapshot
         const termsSnapshot: PlanTermsSnapshot = {

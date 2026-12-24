@@ -56,7 +56,7 @@ interface Props {
   onComplete: (payload: CompletePayload) => void;
 }
 
-const PAYMENT_METHODS = ['cash', 'card', 'bank_transfer'] as const;
+const PAYMENT_METHODS = ['cash', 'bank_card', 'bank'] as const;
 
 function formatRs(paisa: number) {
   return 'Rs ' + Math.round(paisa / 100).toLocaleString('en-PK');
@@ -92,7 +92,7 @@ function CashForm({ subtotal, currencySymbol, onChange }: {
             <label key={m} className={`${styles.methodLabel} ${method === m ? styles.methodActive : ''}`}>
               <input type="radio" name="cashMethod" value={m} checked={method === m}
                 onChange={() => setMethod(m)} />
-              {m === 'cash' ? 'Cash' : m === 'card' ? 'Card' : 'Bank Transfer'}
+              {m === 'cash' ? 'Cash' : m === 'bank_card' ? 'Card' : 'Bank Transfer'}
             </label>
           ))}
         </div>

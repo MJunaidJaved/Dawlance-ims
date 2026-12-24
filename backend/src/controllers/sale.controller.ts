@@ -1,12 +1,13 @@
 import type { Request, Response } from 'express';
 import type { SaleService } from '../services/sale.service.js';
+import { createSaleSchema, validateBody } from '../validators/schemas.js';
 
 export class SaleController {
   constructor(private readonly service: SaleService) {}
 
   create = (req: Request, res: Response): void => {
     const b = req.body;
-    const input = {
+    const raw = {
       id: b.id ?? undefined,
       customerId: b.customerId ?? b.customer_id ?? undefined,
       saleType: b.saleType ?? b.sale_type,
@@ -20,13 +21,14 @@ export class SaleController {
       items: (b.items ?? []).map((it: Record<string, unknown>) => ({
         productId: it.productId ?? it.product_id,
         stockUnitId: it.stockUnitId ?? it.stock_unit_id ?? undefined,
-        quantity: it.quantity,
-        unitCashPrice: it.unitCashPrice ?? it.unit_cash_price ?? it.unit_sale_price ?? it.unitSalePrice ?? 0,
-        unitSalePrice: it.unitSalePrice ?? it.unit_sale_price ?? 0,
-        unitCost: it.unitCost ?? it.unit_cost ?? 0,
-        lineDiscount: it.lineDiscount ?? it.line_discount ?? 0,
+        quantity: Number(it.quantity),
+        unitCashPrice: Number(it.unitCashPrice ?? it.unit_cash_price ?? it.unit_sale_price ?? it.unitSalePrice ?? 0),
+        unitSalePrice: Number(it.unitSalePrice ?? it.unit_sale_price ?? 0),
+        unitCost: Number(it.unitCost ?? it.unit_cost ?? 0),
+        lineDiscount: Number(it.lineDiscount ?? it.line_discount ?? 0),
       })),
     };
+    const input = validateBody(createSaleSchema, raw);
     const result = this.service.create(input, req.actor!);
     res.status(201).json({ data: result });
   };

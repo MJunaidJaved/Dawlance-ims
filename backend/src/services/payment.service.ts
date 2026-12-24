@@ -7,7 +7,8 @@ import type { UnitOfWork } from '../db/transaction.js';
 import type { IdGenerator } from '../utils/id.js';
 import type { Clock } from '../utils/dates.js';
 import type { Actor } from '../types/express.js';
-import { NotFoundError, ConflictError } from '../utils/AppError.js';
+import type { SaleRepository } from '../repositories/sale.repository.js';
+import { NotFoundError, ConflictError, ValidationError } from '../utils/AppError.js';
 
 interface CreatePaymentInput {
   readonly id?: string | undefined;
@@ -27,6 +28,7 @@ interface CreatePaymentInput {
 export class PaymentService {
   constructor(
     private readonly paymentRepo: PaymentRepository,
+    private readonly saleRepo: SaleRepository,
     private readonly docSeq: DocSequenceRepository,
     private readonly deviceRepo: DeviceRepository,
     private readonly branchRepo: BranchRepository,
@@ -53,6 +55,16 @@ export class PaymentService {
           'DUPLICATE_TRANSACTION_REF',
           `Transaction reference ${input.transactionRef} already used for method ${input.method}`,
         );
+      }
+    }
+
+    if (input.saleId) {
+      const sale = this.saleRepo.findById(input.saleId);
+      if (!sale) throw new NotFoundError('Sale', input.saleId);
+      const paid = this.paymentRepo.effectivePaidForSale(input.saleId);
+      const remaining = sale.total_payable - paid;
+      if (input.amount > remaining) {
+        throw new ValidationError('OVERPAYMENT', `Payment ${input.amount} exceeds remaining balance ${remaining}`);
       }
     }
 
