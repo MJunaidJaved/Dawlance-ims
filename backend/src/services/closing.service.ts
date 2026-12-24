@@ -92,7 +92,7 @@ export class ClosingService {
     if (!closing) throw new NotFoundError('DayClosing', id);
 
     this.uow.run(() => {
-      this.closingRepo['db'].prepare('DELETE FROM day_closings WHERE id = ?').run(id);
+      this.closingRepo.deleteById(id);
 
       this.audit.write({
         tableName: 'day_closings',

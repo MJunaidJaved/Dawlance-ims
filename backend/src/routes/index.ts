@@ -122,7 +122,7 @@ export function buildRoutes(deps: RoutesDeps): Router {
   api.use('/imports', dataImportRoutes(deps.dataImportCtrl, deps.guard));
   api.use('/attachments', attachmentRoutes(deps.attachmentCtrl, deps.guard));
   api.use('/reports', reportRoutes(deps.reportCtrl, deps.guard));
-  api.use('/dashboard', dashboardRoutes(deps.dashboardCtrl));
+  api.use('/dashboard', deps.guard.require('report.read'), dashboardRoutes(deps.dashboardCtrl));
 
   return api;
 }

@@ -13,7 +13,10 @@ const schema = z.object({
   DB_DRIVER: z.enum(['sqlite', 'postgres']).default('sqlite'),
   DATABASE_URL: z.string().optional(),
   JWT_SECRET: z.string().default('change-me-before-production'),
-});
+}).refine(
+  (cfg) => cfg.DB_DRIVER !== 'postgres' || cfg.JWT_SECRET !== 'change-me-before-production',
+  { message: 'JWT_SECRET must be set to a secure value when DB_DRIVER=postgres', path: ['JWT_SECRET'] },
+);
 
 export type BackendConfig = z.infer<typeof schema>;
 

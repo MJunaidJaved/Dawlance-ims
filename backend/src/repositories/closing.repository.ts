@@ -28,4 +28,8 @@ export class ClosingRepository extends BaseRepository<DayClosingRow> {
       'SELECT * FROM day_closings WHERE device_id = ? AND business_date = ?',
     ).get(deviceId, businessDate) as DayClosingRow | undefined;
   }
+
+  deleteById(id: string): void {
+    this.stmt('DELETE FROM day_closings WHERE id = ?').run(id);
+  }
 }

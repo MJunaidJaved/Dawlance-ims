@@ -8,7 +8,8 @@ import type { UnitOfWork } from '../db/transaction.js';
 import type { IdGenerator } from '../utils/id.js';
 import type { Clock } from '../utils/dates.js';
 import type { Actor } from '../types/express.js';
-import { NotFoundError } from '../utils/AppError.js';
+import type { SaleRepository } from '../repositories/sale.repository.js';
+import { NotFoundError, ValidationError } from '../utils/AppError.js';
 
 interface ReturnItemInput {
   readonly saleItemId: string;
@@ -28,6 +29,7 @@ interface CreateSaleReturnInput {
 export class SaleReturnService {
   constructor(
     private readonly returnRepo: SaleReturnRepository,
+    private readonly saleRepo: SaleRepository,
     private readonly inventoryRepo: InventoryRepository,
     private readonly docSeq: DocSequenceRepository,
     private readonly deviceRepo: DeviceRepository,
@@ -41,6 +43,19 @@ export class SaleReturnService {
   create(input: CreateSaleReturnInput, actor: Actor): { id: string; returnNo: string } {
     const returnId = this.ids.next();
     const now = this.clock.nowIso();
+
+    const sale = this.saleRepo.findById(input.saleId);
+    if (!sale) throw new NotFoundError('Sale', input.saleId);
+
+    for (const item of input.items) {
+      const saleItem = this.returnRepo['db'].prepare('SELECT quantity FROM sale_items WHERE id = ?').get(item.saleItemId) as { quantity: number } | undefined;
+      if (!saleItem) throw new NotFoundError('SaleItem', item.saleItemId);
+      const alreadyReturned = this.returnRepo.returnedQtyBySaleItem(item.saleItemId);
+      const returnable = saleItem.quantity - alreadyReturned;
+      if (item.quantity > returnable) {
+        throw new ValidationError('RETURN_QTY_EXCEEDED', `Cannot return ${item.quantity} — only ${returnable} remaining for sale item ${item.saleItemId}`);
+      }
+    }
 
     const device = this.deviceRepo.findById(actor.deviceId);
     if (!device) throw new NotFoundError('Device', actor.deviceId);

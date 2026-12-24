@@ -7,7 +7,7 @@ import type { UnitOfWork } from '../db/transaction.js';
 import type { IdGenerator } from '../utils/id.js';
 import type { Clock } from '../utils/dates.js';
 import type { Actor } from '../types/express.js';
-import { NotFoundError } from '../utils/AppError.js';
+import { NotFoundError, ConflictError } from '../utils/AppError.js';
 
 interface CreateCustomerInput {
   readonly id?: string | undefined;
@@ -45,6 +45,11 @@ export class CustomerService {
     const existing = this.customerRepo.findById(customerId);
     if (existing) {
       return { id: existing.id, customerCode: existing.customer_code };
+    }
+
+    const byPhone = this.customerRepo.findByPhone(input.phone);
+    if (byPhone) {
+      throw new ConflictError('DUPLICATE_PHONE', `A customer with phone ${input.phone} already exists`);
     }
 
     const now = this.clock.nowIso();

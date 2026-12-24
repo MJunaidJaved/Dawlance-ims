@@ -5,20 +5,23 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD');
 const posInt = z.number().int().positive();
 const nonNegInt = z.number().int().nonnegative();
 
+const nullToUndef = (v: string | null | undefined): string | undefined => v ?? undefined;
+const nullToUndefNum = (v: number | null | undefined): number | undefined => v ?? undefined;
+
 export const createSaleSchema = z.object({
   id: uuid.optional(),
-  customerId: uuid.optional().nullable(),
+  customerId: uuid.nullish().transform(nullToUndef),
   saleType: z.enum(['cash', 'credit', 'installment', 'bank_installment']),
   saleDate: isoDate,
-  planTemplateId: uuid.optional().nullable(),
+  planTemplateId: uuid.nullish().transform(nullToUndef),
   advanceAmount: nonNegInt.optional(),
   guarantorIds: z.array(uuid).optional(),
-  notes: z.string().max(2000).optional().nullable(),
+  notes: z.string().max(2000).nullish().transform(nullToUndef),
   discountAmount: nonNegInt.optional(),
-  discountApprovedBy: uuid.optional().nullable(),
+  discountApprovedBy: uuid.nullish().transform(nullToUndef),
   items: z.array(z.object({
     productId: uuid,
-    stockUnitId: uuid.optional().nullable(),
+    stockUnitId: uuid.nullish().transform(nullToUndef),
     quantity: posInt,
     unitCashPrice: nonNegInt,
     unitSalePrice: nonNegInt,
@@ -29,17 +32,17 @@ export const createSaleSchema = z.object({
 
 export const createPaymentSchema = z.object({
   id: uuid.optional(),
-  customerId: uuid.optional().nullable(),
-  saleId: uuid.optional().nullable(),
-  planId: uuid.optional().nullable(),
+  customerId: uuid.nullish().transform(nullToUndef),
+  saleId: uuid.nullish().transform(nullToUndef),
+  planId: uuid.nullish().transform(nullToUndef),
   purpose: z.enum(['cash_sale', 'advance', 'installment', 'credit', 'late_fee', 'early_settlement', 'bank_installment_settlement']),
   method: z.enum(['cash', 'bank', 'jazzcash', 'easypaisa', 'bank_card']),
   amount: posInt,
-  paymentAccountId: uuid.optional().nullable(),
-  transactionRef: z.string().min(1).max(100).optional().nullable(),
-  payerName: z.string().max(200).optional().nullable(),
-  payerNumber: z.string().max(20).optional().nullable(),
-  notes: z.string().max(2000).optional().nullable(),
+  paymentAccountId: uuid.nullish().transform(nullToUndef),
+  transactionRef: z.string().min(1).max(100).nullish().transform(nullToUndef),
+  payerName: z.string().max(200).nullish().transform(nullToUndef),
+  payerNumber: z.string().max(20).nullish().transform(nullToUndef),
+  notes: z.string().max(2000).nullish().transform(nullToUndef),
 }).superRefine((val, ctx) => {
   if (val.method !== 'cash' && !val.transactionRef) {
     ctx.addIssue({
@@ -54,8 +57,8 @@ export const createPurchaseSchema = z.object({
   id: uuid.optional(),
   supplierId: uuid,
   purchaseDate: isoDate,
-  supplierInvoiceNo: z.string().max(100).optional().nullable(),
-  notes: z.string().max(2000).optional().nullable(),
+  supplierInvoiceNo: z.string().max(100).nullish().transform(nullToUndef),
+  notes: z.string().max(2000).nullish().transform(nullToUndef),
   items: z.array(z.object({
     productId: uuid,
     quantity: posInt,
@@ -67,25 +70,25 @@ export const createPurchaseSchema = z.object({
 export const createCustomerSchema = z.object({
   id: uuid.optional(),
   fullName: z.string().min(1, 'Name is required').max(200),
-  fatherOrHusband: z.string().max(200).optional().nullable(),
-  cnic: z.string().regex(/^\d{13}$/, 'CNIC must be 13 digits').optional().nullable(),
+  fatherOrHusband: z.string().max(200).nullish().transform(nullToUndef),
+  cnic: z.string().regex(/^\d{13}$/, 'CNIC must be 13 digits').nullish().transform(nullToUndef),
   phone: z.string().min(1, 'Phone is required').max(20),
-  phoneAlt: z.string().max(20).optional().nullable(),
-  address: z.string().max(500).optional().nullable(),
-  workAddress: z.string().max(500).optional().nullable(),
-  occupation: z.string().max(100).optional().nullable(),
-  monthlyIncome: nonNegInt.optional().nullable(),
-  creditLimit: nonNegInt.optional().nullable(),
-  notes: z.string().max(2000).optional().nullable(),
+  phoneAlt: z.string().max(20).nullish().transform(nullToUndef),
+  address: z.string().max(500).nullish().transform(nullToUndef),
+  workAddress: z.string().max(500).nullish().transform(nullToUndef),
+  occupation: z.string().max(100).nullish().transform(nullToUndef),
+  monthlyIncome: nonNegInt.nullish().transform(nullToUndefNum),
+  creditLimit: nonNegInt.nullish().transform(nullToUndefNum),
+  notes: z.string().max(2000).nullish().transform(nullToUndef),
 });
 
 export const sendTransferSchema = z.object({
   id: uuid.optional(),
   toBranchId: uuid,
-  notes: z.string().max(2000).optional().nullable(),
+  notes: z.string().max(2000).nullish().transform(nullToUndef),
   items: z.array(z.object({
     productId: uuid,
-    stockUnitId: uuid.optional().nullable(),
+    stockUnitId: uuid.nullish().transform(nullToUndef),
     quantity: posInt,
   })).min(1, 'Transfer must have at least one item'),
 });

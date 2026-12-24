@@ -31,4 +31,14 @@ export class SaleReturnRepository extends BaseRepository<SaleReturnRow> {
   findBySale(saleId: string): SaleReturnRow[] {
     return this.stmt('SELECT * FROM sale_returns WHERE sale_id = ?').all(saleId) as SaleReturnRow[];
   }
+
+  returnedQtyBySaleItem(saleItemId: string): number {
+    const row = this.stmt(
+      `SELECT COALESCE(SUM(ri.quantity), 0) AS total
+       FROM sale_return_items ri
+       JOIN sale_returns sr ON sr.id = ri.return_id
+       WHERE ri.sale_item_id = ?`,
+    ).get(saleItemId) as { total: number };
+    return row.total;
+  }
 }

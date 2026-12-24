@@ -39,6 +39,13 @@ export class PaymentRepository extends BaseRepository<PaymentRow> {
     return this.stmt('SELECT * FROM payments WHERE customer_id = ?').all(customerId) as PaymentRow[];
   }
 
+  effectivePaidForSale(saleId: string): number {
+    const row = this.stmt(
+      'SELECT COALESCE(SUM(amount), 0) AS total FROM v_effective_payments WHERE sale_id = ?',
+    ).get(saleId) as { total: number };
+    return row.total;
+  }
+
   list(branchId: string): PaymentListRow[] {
     return this.stmt(
       `SELECT p.id, p.receipt_no, p.method, p.amount, p.received_at,

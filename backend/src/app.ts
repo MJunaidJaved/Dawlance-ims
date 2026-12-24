@@ -205,11 +205,11 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
   const planTemplateService = new PlanTemplateService(planTemplateRepo, auditWriter, uow, ids, clock);
   const saleService = new SaleService(saleRepo, installmentRepo, paymentRepo, inventoryRepo, planTemplateRepo, customerRepo /* reserved */, docSeqRepo, deviceRepo, branchRepo, auditWriter, uow, ids, clock);
   const installmentService = new InstallmentService(installmentRepo);
-  const paymentService = new PaymentService(paymentRepo, docSeqRepo, deviceRepo, branchRepo, auditWriter, uow, ids, clock);
+  const paymentService = new PaymentService(paymentRepo, saleRepo, docSeqRepo, deviceRepo, branchRepo, auditWriter, uow, ids, clock);
   const verificationService = new VerificationService(verificationRepo, paymentRepo, auditWriter, uow, ids, clock);
   const reversalService = new ReversalService(reversalRepo, auditWriter, uow, ids, clock);
   const adjustmentService = new AdjustmentService(adjustmentRepo, auditWriter, uow, ids, clock);
-  const saleReturnService = new SaleReturnService(saleReturnRepo, inventoryRepo, docSeqRepo, deviceRepo, branchRepo, auditWriter, uow, ids, clock);
+  const saleReturnService = new SaleReturnService(saleReturnRepo, saleRepo, inventoryRepo, docSeqRepo, deviceRepo, branchRepo, auditWriter, uow, ids, clock);
   const repossessionService = new RepossessionService(repossessionRepo, inventoryRepo, auditWriter, uow, ids, clock);
   const closingService = new ClosingService(closingRepo, docSeqRepo, deviceRepo, branchRepo, auditWriter, uow, ids, clock);
   const dataImportService = new DataImportService(dataImportRepo, auditWriter, uow, ids, clock);
@@ -262,7 +262,7 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
       origin.startsWith('http://localhost') ||
       origin.startsWith('http://127.0.0.1') ||
       allowedOrigins.includes(origin) ||
-      (isVercel && origin.endsWith('.vercel.app'));
+      (isVercel && (origin === 'https://dawlance-ims-fin8.vercel.app' || origin === 'https://dawlance-ims.vercel.app'));
     if (allowed) {
       res.setHeader('Access-Control-Allow-Origin', origin || '*');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
@@ -285,8 +285,9 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
     });
   });
 
-  // Admin: seed catalog (force re-import)
-  app.post('/api/admin/seed-catalog', (req: Request, res: Response) => {
+  // Admin: seed catalog (force re-import) — requires auth + owner role
+  const authMw = buildAuthMiddleware(authService);
+  app.post('/api/admin/seed-catalog', authMw, (req: Request, res: Response) => {
     const force = (req.body as { force?: boolean })?.force === true;
     try {
       if (!force) {
