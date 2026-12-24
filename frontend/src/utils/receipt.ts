@@ -19,6 +19,10 @@ interface ReceiptData {
   balance?: number;
 }
 
+function escapeHtml(str: string): string {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function formatRs(paisa: number): string {
   return 'Rs ' + Math.round(paisa / 100).toLocaleString('en-PK');
 }
@@ -37,7 +41,7 @@ export function buildReceiptHtml(data: ReceiptData): string {
     const total = i.line_total ?? i.unit_sale_price * i.quantity;
     return `
       <tr>
-        <td style="padding:2px 0;vertical-align:top">${i.product_name}${i.serial_no ? `<br><span style="font-size:9px;color:#666">S/N: ${i.serial_no}</span>` : ''}</td>
+        <td style="padding:2px 0;vertical-align:top">${escapeHtml(i.product_name)}${i.serial_no ? `<br><span style="font-size:9px;color:#666">S/N: ${escapeHtml(i.serial_no)}</span>` : ''}</td>
         <td style="padding:2px 4px;text-align:center">${i.quantity}</td>
         <td style="padding:2px 0;text-align:right;white-space:nowrap">${formatRs(total)}</td>
       </tr>`;
@@ -83,11 +87,11 @@ th { text-align: left; font-size: 10px; border-bottom: 1px solid #000; padding: 
 <div class="center" style="font-size:9px;margin-bottom:2px">Inventory Management System</div>
 <hr class="divider"/>
 
-<div style="display:flex;justify-content:space-between"><span>Sale No:</span><span style="font-weight:700">${data.saleNo}</span></div>
-<div style="display:flex;justify-content:space-between"><span>Date:</span><span>${formatDate(data.saleDate)}</span></div>
-<div style="display:flex;justify-content:space-between"><span>Type:</span><span>${saleTypeLabel}</span></div>
-${data.customerName ? `<div style="display:flex;justify-content:space-between"><span>Customer:</span><span>${data.customerName}</span></div>` : '<div>Walk-in Customer</div>'}
-${data.customerPhone ? `<div style="display:flex;justify-content:space-between"><span>Phone:</span><span>${data.customerPhone}</span></div>` : ''}
+<div style="display:flex;justify-content:space-between"><span>Sale No:</span><span style="font-weight:700">${escapeHtml(data.saleNo)}</span></div>
+<div style="display:flex;justify-content:space-between"><span>Date:</span><span>${escapeHtml(formatDate(data.saleDate))}</span></div>
+<div style="display:flex;justify-content:space-between"><span>Type:</span><span>${escapeHtml(saleTypeLabel)}</span></div>
+${data.customerName ? `<div style="display:flex;justify-content:space-between"><span>Customer:</span><span>${escapeHtml(data.customerName)}</span></div>` : '<div>Walk-in Customer</div>'}
+${data.customerPhone ? `<div style="display:flex;justify-content:space-between"><span>Phone:</span><span>${escapeHtml(data.customerPhone)}</span></div>` : ''}
 <hr class="divider"/>
 
 <table>
