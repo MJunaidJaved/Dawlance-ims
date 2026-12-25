@@ -18,5 +18,6 @@ export function syncSetupPublicRoutes(ctrl: SyncSetupController): Router {
 export function syncVerifyRoutes(ctrl: SyncSetupController, guard: PermissionGuard): Router {
   const r = Router();
   r.get('/verify', guard.require('report.read'), asyncRoute(ctrl.verify));
+  r.post('/full', guard.require('setting.write'), asyncRoute(ctrl.fullSync));
   return r;
 }

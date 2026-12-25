@@ -26,7 +26,12 @@ export function LoginPage() {
       });
 
       const json = await res.json() as {
-        data?: { token: string; user: { id: string; email: string } };
+        data?: {
+          token: string;
+          user: { id: string; email: string; full_name?: string; role_id?: string; role?: string; permissions?: string[]; all_branches?: boolean };
+          // present only when signing in to a shop PC (the website has no per-PC identity)
+          actor?: { deviceId: string; branchId: string };
+        };
         error?: { message: string };
       };
 
@@ -39,16 +44,16 @@ export function LoginPage() {
         login(
           {
             id: json.data.user.id,
-            full_name: json.data.user.email,
+            full_name: json.data.user.full_name ?? json.data.user.email,
             username: json.data.user.email,
-            role_id: 'owner',
-            role: 'Owner',
-            permissions: [],
-            all_branches: true,
+            role_id: json.data.user.role_id ?? 'owner',
+            role: json.data.user.role ?? 'Owner',
+            permissions: json.data.user.permissions ?? [],
+            all_branches: json.data.user.all_branches ?? true,
           },
           json.data.token,
-          'web',
-          'web',
+          json.data.actor?.deviceId ?? 'web',
+          json.data.actor?.branchId ?? 'web',
         );
         navigate(ROUTES.SALES_POS);
       }
@@ -69,7 +74,7 @@ export function LoginPage() {
         <div className={styles.body}>
           <div className={styles.title}>Admin Sign In</div>
           <form className={styles.fields} onSubmit={handleSubmit}>
-            <Input label="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required />
+            <Input label="Email / username" type="text" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required />
             <Input label="Password" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required />
             {error && <div className={styles.error}>{error}</div>}
             <button type="submit" className={styles.submitBtn} disabled={loading}>

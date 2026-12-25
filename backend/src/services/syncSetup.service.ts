@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { SYNCED_TABLES } from '@dawlance/shared';
+import { SYNCED_TABLES, isAppendOnly } from '@dawlance/shared';
 import type { Db } from '../db/connection.js';
 import type { Logger } from '../utils/logger.js';
-import { ConflictError, ValidationError } from '../utils/AppError.js';
+import { ConflictError, ValidationError, PermissionError } from '../utils/AppError.js';
+import type { PasswordHasher } from '../utils/password.js';
 import { SyncApplier, type IncomingRow } from '../sync/applier.js';
 import { SyncCredentialsStore, SyncRuntime, apiBase } from '../sync/runtime.js';
 
@@ -63,6 +64,9 @@ export class SyncSetupService {
     private readonly logger: Logger,
     private readonly store: SyncCredentialsStore,
     private readonly runtime: SyncRuntime,
+    private readonly hasher: PasswordHasher,
+    /** Saves a restorable copy of this PC's database; called before local data is replaced. */
+    private readonly backup: (() => void) | undefined = undefined,
     private readonly fetchFn: typeof fetch = fetch,
     private readonly now: () => string = () => new Date().toISOString(),
     /** The website holds back the newest few seconds of changes; wait them out so the first check is complete. */
@@ -78,10 +82,14 @@ export class SyncSetupService {
     return HISTORY_TABLES.every(t => (this.db.prepare(`SELECT COUNT(*) AS c FROM "${t}"`).get() as { c: number }).c === 0);
   }
 
-  async connect(input: { siteUrl: string; email: string; password: string; deviceName?: string | undefined }): Promise<{ deviceCode: string; tables: number; rows: number; verify: VerifyResult }> {
+  async connect(input: { siteUrl: string; email: string; password: string; deviceName?: string | undefined; replaceExisting?: boolean }): Promise<{ deviceCode: string; tables: number; rows: number; verify: VerifyResult }> {
     if (this.store.get()) throw new ConflictError('ALREADY_CONNECTED', 'This PC is already connected to the website');
     if (!this.isPristine()) {
-      throw new ConflictError('NOT_A_NEW_INSTALL', 'This PC already has its own sales and stock records, so it cannot be replaced by the website’s data. Connecting an existing PC needs the owner’s manual set-up.');
+      if (!input.replaceExisting) {
+        throw new ConflictError('NOT_A_NEW_INSTALL', 'This PC already has its own sales and stock records. Use Settings → Website Sync, confirm with the admin password, and choose to replace this PC’s data with the website’s.');
+      }
+      if (!this.backup) throw new ConflictError('BACKUP_UNAVAILABLE', 'A safety backup could not be made, so this PC’s data was not replaced');
+      this.backup(); // a restorable copy of everything on this PC, before it is overwritten
     }
     const siteUrl = normaliseSiteUrl(input.siteUrl);
     const api = apiBase(siteUrl);
@@ -144,6 +152,58 @@ export class SyncSetupService {
     }
     const bad = this.db.pragma('foreign_key_check') as unknown[];
     if (bad.length > 0) this.logger.warn(`sync_connect_fk_check: ${bad.length} rows point at missing parents`);
+  }
+
+  /** Owner-only, and the owner must type their own password again: this can overwrite or re-send everything. */
+  private requireOwnerPassword(actor: { userId: string; isOwner: boolean }, password: string): void {
+    if (!actor.isOwner) throw new PermissionError('owner');
+    const u = this.db.prepare('SELECT password_hash FROM users WHERE id = ? AND is_active = 1').get(actor.userId) as { password_hash: string } | undefined;
+    if (!u || !password || !this.hasher.verify(password, u.password_hash)) throw new ValidationError('WRONG_PASSWORD', 'The admin password is not correct');
+  }
+
+  /**
+   * "Make this PC and the website identical". Connected: re-sends every record this PC holds, downloads every record the
+   * website holds (from the very beginning), then compares both. Not connected: joins the website first, optionally
+   * replacing this PC's own data (after a backup).
+   */
+  async fullSync(actor: { userId: string; isOwner: boolean }, input: { password: string; siteUrl?: string | undefined; email?: string | undefined; websitePassword?: string | undefined; replaceExisting?: boolean | undefined }): Promise<VerifyResult & { joined: boolean }> {
+    this.requireOwnerPassword(actor, input.password);
+    if (!this.store.get()) {
+      if (!input.siteUrl || !input.email || !input.websitePassword) throw new ValidationError('WEBSITE_LOGIN_REQUIRED', 'Enter the website address, email and password to connect this PC first');
+      const out = await this.connect({ siteUrl: input.siteUrl, email: input.email, password: input.websitePassword, replaceExisting: input.replaceExisting === true });
+      return { ...out.verify, joined: true };
+    }
+    const scheduler = this.runtime.current;
+    if (!scheduler) throw new ConflictError('SYNC_NOT_CONFIGURED', 'Sync is not running on this PC');
+    this.requeueEverything();
+    this.db.prepare('UPDATE sync_state SET last_pull_cursor = ?').run('0'); // re-read the website from the beginning
+    await this.settle();
+    let lastCursor = '';
+    for (let i = 0; i < 60; i += 1) {
+      await scheduler.cycle();
+      const cursor = (this.db.prepare('SELECT last_pull_cursor AS c FROM sync_state LIMIT 1').get() as { c: string | null } | undefined)?.c ?? '';
+      const waiting = (this.db.prepare(`SELECT COUNT(*) AS c FROM sync_outbox WHERE status = 'pending'`).get() as { c: number }).c;
+      if (waiting === 0 && cursor === lastCursor) break;
+      lastCursor = cursor;
+    }
+    return { ...(await this.verify()), joined: false };
+  }
+
+  /** Puts a copy of every local record in the send queue. The website ignores any it already has in the same version. */
+  private requeueEverything(): void {
+    const now = this.now();
+    this.db.transaction(() => {
+      for (const table of SYNCED_TABLES) {
+        const cols = (this.db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as Array<{ name: string }>).map(c => c.name);
+        if (!cols.includes('id')) continue;
+        const payload = `json_object(${cols.map(c => `'${c}', "${c}"`).join(', ')})`;
+        this.db.prepare(
+          `INSERT INTO sync_outbox (table_name, record_id, operation, payload, created_at)
+           SELECT '${table}', id, '${isAppendOnly(table) ? 'insert' : 'update'}', ${payload}, ? FROM "${table}"
+           WHERE id NOT IN (SELECT record_id FROM sync_outbox WHERE table_name = '${table}')`,
+        ).run(now);
+      }
+    })();
   }
 
   /** Compares every synced table here with the website: record count and a fingerprint of which records and versions. */

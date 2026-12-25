@@ -360,7 +360,7 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
     expenseCtrl,
     backupCtrl: deps.backupService ? new BackupController(deps.backupService) : undefined,
     syncCtrl: new SyncController(new SyncService(new SyncRepository(deps.db), syncRuntime)),
-    syncSetupCtrl: new SyncSetupController(new SyncSetupService(deps.db, logger, syncCredentials, syncRuntime)),
+    syncSetupCtrl: new SyncSetupController(new SyncSetupService(deps.db, logger, syncCredentials, syncRuntime, passwordHasher, deps.backupService ? () => { deps.backupService!.create('manual'); } : undefined)),
     guard,
     authMiddleware,
   });

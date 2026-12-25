@@ -14,6 +14,7 @@ const { seedFirstRun } = await import('../backend/src/data/seed-first-run.ts');
 const { SyncSetupService } = await import('../backend/src/services/syncSetup.service.ts');
 const { SyncRuntime, SyncCredentialsStore } = await import('../backend/src/sync/runtime.ts');
 const { AuthDeviceRepository } = await import('../backend/src/repositories/authLookup.repository.ts');
+const { Pbkdf2Hasher } = await import('../backend/src/utils/password.ts');
 const { SqliteDriver } = await import('../backend/src/db/sqliteDriver.ts');
 
 const logger = { debug() {}, info() {}, warn() {}, error() {} };
@@ -32,7 +33,7 @@ function freshDesktop() {
   seedFirstRun(db); // the placeholder branch/device/admin a fresh install creates for itself
   const store = new SyncCredentialsStore(db);
   const runtime = new SyncRuntime(db, logger, store);
-  const svc = new SyncSetupService(db, logger, store, runtime, fakeFetch);
+  const svc = new SyncSetupService(db, logger, store, runtime, new Pbkdf2Hasher(), () => { db.backedUp = true; }, fakeFetch);
   return { db, store, runtime, svc };
 }
 const cycle = async d => { await d.runtime.current.cycle(); };
@@ -105,6 +106,41 @@ await check('SYNC LOG ECHO: this PC’s own push is not sent back to it', async 
   await sleep(3500); await cycle(A);
   assert.equal(A.db.prepare(`SELECT full_name FROM customers WHERE id='pc-cust'`).get().full_name, 'Edited On Web');
   assert.equal(A.db.prepare('SELECT COUNT(*) AS c FROM sync_outbox').get().c, 0);
+});
+
+const OWNER = { userId: 'u', isOwner: true };
+await check('FULL SYNC needs the admin password and an owner', async () => {
+  const uid = A.db.prepare(`SELECT id FROM users LIMIT 1`).get().id;
+  A.db.prepare(`UPDATE sync_control SET applying=1`).run(); A.db.prepare('UPDATE users SET password_hash=?').run(new Pbkdf2Hasher().hash('admin123')); A.db.prepare(`UPDATE sync_control SET applying=0`).run();
+  await assert.rejects(A.svc.fullSync({ userId: uid, isOwner: true }, { password: 'nope' }), e => e.code === 'WRONG_PASSWORD');
+  await assert.rejects(A.svc.fullSync({ userId: uid, isOwner: false }, { password: 'admin123' }), e => e.code === 'PERMISSION_DENIED');
+});
+await check('FULL SYNC repairs a PC that lost records and a website that lost records, then everything matches', async () => {
+  const uid = A.db.prepare(`SELECT id FROM users LIMIT 1`).get().id;
+  A.db.prepare(`UPDATE sync_control SET applying=1`).run(); A.db.prepare('UPDATE users SET password_hash=?').run(new Pbkdf2Hasher().hash('admin123')); A.db.prepare(`UPDATE sync_control SET applying=0`).run();
+  // damage both sides without going through sync: one record vanishes locally, another vanishes on the website
+  A.db.prepare(`UPDATE sync_control SET applying=1`).run();
+  A.db.prepare(`DELETE FROM customers WHERE full_name='Second Web Customer'`).run();
+  A.db.prepare(`UPDATE sync_control SET applying=0`).run();
+  await pool.query(`DELETE FROM customers WHERE id='pc-cust'`);
+  const before = await A.svc.verify();
+  assert.equal(before.inSync, false);
+  const out = await A.svc.fullSync({ userId: uid, isOwner: true }, { password: 'admin123' });
+  assert.ok(out.inSync, JSON.stringify(out.tables.filter(t => !t.match)));
+  assert.equal(A.db.prepare(`SELECT COUNT(*) AS c FROM customers WHERE full_name='Second Web Customer'`).get().c, 1);
+  assert.equal((await pool.query(`SELECT COUNT(*)::int AS c FROM customers WHERE id='pc-cust'`)).rows[0].c, 1);
+});
+await check('FULL SYNC on a PC with its own records: refused unless replacing is chosen; then backed up and replaced', async () => {
+  const B = freshDesktop();
+  B.db.prepare(`INSERT INTO customers (id, customer_code, full_name, phone, status, created_by, device_id, created_at, updated_at) VALUES ('c-old','C-OLD','Old','0300111',?,(SELECT id FROM users LIMIT 1),(SELECT id FROM devices LIMIT 1),?,?)`).run('active', NOW, NOW);
+  const uid = B.db.prepare(`SELECT id FROM users WHERE username='admin'`).get().id;
+  const site = { siteUrl: BASE, email: 'owner@shop.pk', websitePassword: 'right', password: 'admin123' };
+  await assert.rejects(B.svc.fullSync({ userId: uid, isOwner: true }, site), e => e.code === 'NOT_A_NEW_INSTALL');
+  assert.equal(B.db.backedUp, undefined);
+  const out = await B.svc.fullSync({ userId: uid, isOwner: true }, { ...site, replaceExisting: true });
+  assert.equal(B.db.backedUp, true, 'a backup was made first');
+  assert.ok(out.inSync && out.joined);
+  assert.equal(B.db.prepare(`SELECT COUNT(*) AS c FROM customers WHERE id='c-old'`).get().c, 0);
 });
 
 for (const r of results) console.log(r.join(' | '));

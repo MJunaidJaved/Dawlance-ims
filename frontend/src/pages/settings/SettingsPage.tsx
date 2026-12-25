@@ -2,12 +2,13 @@ import { useState } from 'react';
 import type { TreeGroup } from '@/components/shell/TreeNav.js';
 import { PageLayout } from '@/components/shell/PageLayout.js';
 import { BackupPanel } from './BackupPanel.js';
+import { WebsiteSyncPanel } from './WebsiteSyncPanel.js';
 import { DataTable, type Column } from '@/components/data/DataTable.js';
 import { Badge } from '@/components/base/Badge.js';
 import { usePermission } from '@/hooks/usePermission.js';
 import { useQuery } from '@/hooks/useQuery.js';
 
-type Tab = 'backup' | 'users' | 'roles' | 'devices';
+type Tab = 'backup' | 'websitesync' | 'users' | 'roles' | 'devices';
 
 interface User   { id: string; full_name: string; username: string; role_name: string; is_active: number; }
 interface Device { id: string; code: string; name: string; status: string; }
@@ -15,6 +16,7 @@ interface Device { id: string; code: string; name: string; status: string; }
 const TREE: TreeGroup[] = [
   { key: 'section', label: 'Section', items: [
     { key: 'backup',  label: 'Backup & Restore' },
+    { key: 'websitesync', label: 'Website Sync' },
     { key: 'users',   label: 'Users' },
     { key: 'roles',   label: 'Roles' },
     { key: 'devices', label: 'Devices' },
@@ -48,6 +50,7 @@ export function SettingsPage() {
       onTreeSelect={k => setTab(k as Tab)}
     >
       {tab === 'backup' && <BackupPanel />}
+      {tab === 'websitesync' && <WebsiteSyncPanel />}
 
       {tab === 'users' && (
         <DataTable columns={userCols} rows={Array.isArray(users) ? users : []} rowKey={r => r.id} loading={usersLoading} emptyMessage="No users configured" />
