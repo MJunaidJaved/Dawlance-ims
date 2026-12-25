@@ -24,7 +24,7 @@ test('runMigrations creates the full schema on a fresh DB', () => {
   try {
     const applied = runMigrations(db);
     assert.ok(applied.length >= 1, 'at least one migration should be applied');
-    assert.equal(countObjects(db, 'table'), 49); // 43 + catalog (3) + expenses + sync_control + sync_parked
+    assert.equal(countObjects(db, 'table'), 50); // 43 + catalog (3) + expenses + sync_control + sync_parked + sync_credentials
     assert.equal(countObjects(db, 'view'), 6);
   } finally {
     db.close();

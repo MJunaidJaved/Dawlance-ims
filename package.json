@@ -16,7 +16,7 @@
     "dev:backend": "npm run dev --workspace=@dawlance/backend",
     "dev:cloud": "npm run dev --workspace=@dawlance/cloud",
     "dev:frontend": "npm run dev --workspace=@dawlance/frontend",
-    "dev:desktop": "npm run dev --workspace=@dawlance/desktop",
+    "dev:desktop": "node scripts/dev-desktop.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"
   },

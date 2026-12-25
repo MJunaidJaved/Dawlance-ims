@@ -12,6 +12,18 @@ const IS_DEV = !app.isPackaged;
 let backendProcess: ChildProcessWithoutNullStreams | null = null;
 let mainWindow: BrowserWindow | null = null;
 let backendPort = 3420;
+let mainLogPath: string | null = null;
+
+/** Timestamped line to the console and to logs/app-main.log, so a stuck start-up can be diagnosed afterwards. */
+function log(message: string): void {
+  const line = `${new Date().toISOString()} ${message}`;
+  console.log(`[app] ${line}`);
+  if (mainLogPath) { try { fs.appendFileSync(mainLogPath, `${line}\n`); } catch { /* logging must never break the app */ } }
+}
+
+/** How long the splash may wait for the main window before the window is shown anyway. */
+const MAIN_WINDOW_WAIT_MS = 20_000;
+const DEV_URL = 'http://localhost:5173';
 
 /* ── Port finder ── */
 
@@ -129,9 +141,23 @@ function showSplash(): BrowserWindow {
   return splash;
 }
 
+/** Change the line of text under the splash spinner. */
+function setSplashStatus(splash: BrowserWindow, text: string): void {
+  if (splash.isDestroyed()) return;
+  void splash.webContents
+    .executeJavaScript(`document.querySelector('.status').textContent = ${JSON.stringify(text)}`)
+    .catch(() => undefined);
+}
+
 /* ── Main window ── */
 
-function createMainWindow(): void {
+/**
+ * Creates the main window and calls `onShown` once it is visible. The splash must never be left up forever: if the page
+ * has not painted within MAIN_WINDOW_WAIT_MS the window is shown anyway (so any error is visible), and in development a
+ * page server that is not up yet is retried instead of failing once.
+ */
+function createMainWindow(onShown: () => void, onStatus: (text: string) => void): void {
+  const startedAt = Date.now();
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -150,17 +176,37 @@ function createMainWindow(): void {
     },
   });
 
-  if (IS_DEV) {
-    void win.loadURL('http://localhost:5173');
-  } else {
-    void win.loadFile(path.join(process.resourcesPath, 'frontend', 'index.html'));
-  }
-
-  win.once('ready-to-show', () => {
+  let shown = false;
+  const show = (why: string): void => {
+    if (shown || win.isDestroyed()) return;
+    shown = true;
+    clearTimeout(waitTimer);
+    log(`main window shown (${why}) after ${Date.now() - startedAt} ms`);
     win.show();
     win.focus();
     if (IS_DEV) win.webContents.openDevTools({ mode: 'right' });
+    onShown();
+  };
+  const waitTimer = setTimeout(() => show('page still loading, showing anyway'), MAIN_WINDOW_WAIT_MS);
+
+  let devRetries = 0;
+  const load = (): void => {
+    if (IS_DEV) void win.loadURL(DEV_URL);
+    else void win.loadFile(path.join(process.resourcesPath, 'frontend', 'index.html'));
+  };
+  win.webContents.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
+    if (!isMainFrame || code === -3) return; // -3 = a navigation that was replaced by another
+    log(`page failed to load (${description}, code ${code}) ${url}`);
+    if (IS_DEV && devRetries < 30) {
+      devRetries += 1;
+      onStatus('Waiting for the page server: run "npm run dev:frontend"');
+      setTimeout(load, 1000);
+    }
   });
+  win.webContents.on('did-finish-load', () => log(`page loaded: ${win.webContents.getURL()}`));
+  load();
+
+  win.once('ready-to-show', () => show('ready-to-show'));
 
   win.webContents.on('before-input-event', (_event, input) => {
     if (input.key === 'F12') win.webContents.toggleDevTools();
@@ -176,7 +222,7 @@ function createMainWindow(): void {
   }
 
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('http://127.0.0.1') && !url.startsWith('file://')) {
+    if (!url.startsWith('http://127.0.0.1') && !url.startsWith('file://') && !(IS_DEV && url.startsWith(DEV_URL))) {
       event.preventDefault();
     }
   });
@@ -243,17 +289,26 @@ app.on('ready', () => {
     fs.mkdirSync(dbDir, { recursive: true });
     fs.mkdirSync(logsDir, { recursive: true });
     fs.mkdirSync(uploadsDir, { recursive: true });
+    mainLogPath = path.join(logsDir, 'app-main.log');
+    log(`starting (dev=${IS_DEV}, version ${app.getVersion()})`);
 
     const splash = showSplash();
+    try {
+      setSplashStatus(splash, 'Starting application server…');
+      await startBackend({ dbDir, logsDir, uploadsDir });
+      await waitForBackend(`http://127.0.0.1:${backendPort}/api/health`, 30_000);
+      log(`application server ready on port ${backendPort}`);
 
-    await startBackend({ dbDir, logsDir, uploadsDir });
-    await waitForBackend(`http://127.0.0.1:${backendPort}/api/health`, 30_000);
-
-    createMainWindow();
-
-    mainWindow!.once('ready-to-show', () => {
-      splash.destroy();
-    });
+      setSplashStatus(splash, 'Loading the screens…');
+      createMainWindow(() => { if (!splash.isDestroyed()) splash.destroy(); }, t => setSplashStatus(splash, t));
+    } catch (err) {
+      // Without this the splash would sit on "Starting…" forever and nothing would say why.
+      const message = (err as Error).message;
+      log(`start-up failed: ${message}`);
+      if (!splash.isDestroyed()) splash.destroy();
+      dialog.showErrorBox('Dawlance IMS could not start', `${message}\n\nDetails are in:\n${logsDir}`);
+      app.quit();
+    }
   })();
 });
 

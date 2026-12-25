@@ -9,12 +9,8 @@ import { seedFirstRun } from './data/seed-first-run.js';
 import { BackupRepository } from './repositories/backup.repository.js';
 import { BackupService, applyPendingRestore } from './backup/backup.service.js';
 import { SystemClock } from './utils/dates.js';
-import { SyncScheduler } from './sync/scheduler.js';
-import { SyncPusher } from './sync/pusher.js';
-import { SyncPuller } from './sync/puller.js';
-import { SyncApplier } from './sync/applier.js';
+import { SyncRuntime, SyncCredentialsStore } from './sync/runtime.js';
 import { installSyncTriggers } from './sync/triggers.js';
-import { AttachmentUploader } from './sync/attachmentUploader.js';
 
 function main(): void {
   const cfg = loadConfig();
@@ -49,7 +45,8 @@ function main(): void {
   // Auto-seed catalog on first run (products table empty)
   try {
     const count = (db.prepare('SELECT COUNT(*) AS c FROM products').get() as { c: number }).c;
-    if (count === 0) {
+    const joined = new SyncCredentialsStore(db).get() !== undefined; // a PC joined to the website gets its catalog from there
+    if (count === 0 && !joined) {
       logger.info('catalog_seed_start', {});
       const result = seedCatalog(db);
       logger.info('catalog_seed_done', result as unknown as Record<string, unknown>);
@@ -59,26 +56,21 @@ function main(): void {
   }
 
   const backupService = new BackupService(new BackupRepository(db), cfg.DB_PATH, new SystemClock());
-  // Cloud sync runs only when this PC has been given a cloud address and device token.
-  let syncScheduler: SyncScheduler | undefined;
+  // Sync starts from the website link saved when this PC was connected, or from CLOUD_URL + DEVICE_TOKEN (stand-alone cloud server).
+  const syncRuntime = new SyncRuntime(db, logger, new SyncCredentialsStore(db));
   if (cfg.CLOUD_URL && cfg.DEVICE_TOKEN) {
     const dev = db.prepare(`SELECT id FROM devices WHERE status = 'active' ORDER BY created_at LIMIT 1`).get() as { id: string } | undefined;
     if (dev) {
-      syncScheduler = new SyncScheduler(
-        new SyncPusher(db, cfg.CLOUD_URL, cfg.DEVICE_TOKEN, logger),
-        new SyncPuller(db, cfg.CLOUD_URL, cfg.DEVICE_TOKEN, dev.id, logger),
-        new SyncApplier(db, logger),
-        new AttachmentUploader(db, cfg.CLOUD_URL, cfg.DEVICE_TOKEN, logger),
-        logger,
-        dev.id,
-      );
+      syncRuntime.attach(SyncRuntime.buildForCloudServer(db, logger, cfg.CLOUD_URL, cfg.DEVICE_TOKEN, dev.id));
+      syncRuntime.current?.start();
     } else {
       logger.warn('sync_disabled', { reason: 'no active device registered on this PC' });
     }
+  } else if (syncRuntime.startFromCredentials()) {
+    logger.info('sync_started_from_saved_connection', {});
   }
 
-  const { app } = createApp({ db, logger, backupService, syncScheduler });
-  syncScheduler?.start();
+  const { app } = createApp({ db, logger, backupService, syncRuntime });
 
   // Daily automatic backup (kept: last 7). Checked hourly so a PC that is off at night still gets one.
   const runAutoBackup = (): void => {
@@ -98,7 +90,7 @@ function main(): void {
 
   const shutdown = (signal: string): void => {
     logger.info('server_shutdown', { signal });
-    syncScheduler?.stop();
+    syncRuntime.current?.stop();
     server.close(() => {
       db.close();
       process.exit(0);

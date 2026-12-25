@@ -49,6 +49,7 @@ export const LOCAL_ONLY_TABLES = [
   'sync_state',
   'sync_control',
   'sync_parked',
+  'sync_credentials',
   'document_sequences',
   'schema_migrations',
 ] as const;

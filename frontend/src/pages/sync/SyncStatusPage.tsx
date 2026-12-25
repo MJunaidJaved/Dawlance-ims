@@ -7,6 +7,7 @@ import { useToast } from '@/hooks/useToast.js';
 import { usePermission } from '@/hooks/usePermission.js';
 import { useState } from 'react';
 import { formatDateTime } from '@/utils/format.js';
+import { WebsiteLinkPanel } from './WebsiteLinkPanel.js';
 
 interface SyncStatus {
   connection: 'not_configured' | 'online' | 'offline' | 'syncing';
@@ -61,9 +62,11 @@ export function SyncStatusPage() {
         <StatCard label="Open Conflicts" value={String(status?.conflict_count ?? 0)} accent={status?.conflict_count ? 'warning' : 'default'} />
       </div>
 
+      <WebsiteLinkPanel />
+
       {status?.configured === false && (
         <div style={{ background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning)', padding: 10, marginBottom: 10, fontSize: 12 }}>
-          Cloud sync is not set up on this PC, so everything is saved locally only. Set <b>CLOUD_URL</b> and <b>DEVICE_TOKEN</b> for the backend to turn it on.
+          Cloud sync is not set up on this PC, so everything is saved locally only. Use the Website link box above to connect it.
         </div>
       )}
       {(status?.dead_count ?? 0) > 0 && (

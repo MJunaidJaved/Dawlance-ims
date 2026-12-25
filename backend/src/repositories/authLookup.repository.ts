@@ -32,13 +32,19 @@ export class AuthRoleRepository {
 }
 
 export class AuthDeviceRepository {
-  constructor(private readonly driver: DbDriver) {}
+  /** `preferredDeviceId`: on a PC connected to the website, sign-ins belong to that PC's own device, not just the first one. */
+  constructor(private readonly driver: DbDriver, private readonly preferredDeviceId?: () => string | undefined) {}
 
   findById(id: string): Promise<DeviceRow | undefined> {
     return this.driver.get<DeviceRow>('SELECT * FROM devices WHERE id = ?', [id]);
   }
 
-  findFirst(): Promise<DeviceRow | undefined> {
+  async findFirst(): Promise<DeviceRow | undefined> {
+    const own = this.preferredDeviceId?.();
+    if (own) {
+      const row = await this.driver.get<DeviceRow>('SELECT * FROM devices WHERE id = ? AND status = ?', [own, 'active']);
+      if (row) return row;
+    }
     return this.driver.get<DeviceRow>('SELECT * FROM devices WHERE status = ? LIMIT 1', ['active']);
   }
 }

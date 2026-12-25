@@ -350,6 +350,11 @@ async function boot(): Promise<void> {
     const defaultUserId = userRow.rows[0]?.id ?? 'unknown';
     console.log('[BOOT] default branch:', defaultBranchId, 'device:', defaultDeviceId, 'user:', defaultUserId);
 
+    // Shop-PC sync (push / pull / summary) is proven by a per-device token, so it sits before the website login check
+    const { createSyncServer } = await import('../src/web/syncServer.js');
+    const syncServer = createSyncServer({ pool, ids, clock, onChanged: id => readCache.bump(id).catch(() => undefined) });
+    app.use('/api/sync', syncServer.deviceRoutes());
+
     // Auth-protected routes
     app.use('/api', supabaseAuth);
 
@@ -367,6 +372,7 @@ async function boot(): Promise<void> {
     });
 
     // Any successful write clears this branch's cached reads before the client sees success.
+    app.use('/api/sync', syncServer.adminRoutes(guard));
     app.use('/api', invalidateOnWrite(readCache));
 
     // Report reads that are safe to serve from cache (each guarded by report.read first).

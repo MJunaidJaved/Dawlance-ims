@@ -53,7 +53,9 @@ import { BackupController } from './controllers/backup.controller.js';
 import { SyncController } from './controllers/sync.controller.js';
 import { SyncService } from './services/sync.service.js';
 import { SyncRepository } from './repositories/sync.repository.js';
-import type { SyncScheduler } from './sync/scheduler.js';
+import { SyncRuntime, SyncCredentialsStore } from './sync/runtime.js';
+import { SyncSetupService } from './services/syncSetup.service.js';
+import { SyncSetupController } from './controllers/syncSetup.controller.js';
 import type { BackupService } from './backup/backup.service.js';
 import { AuthService } from './services/auth.service.js';
 import { RoleService } from './services/role.service.js';
@@ -132,8 +134,8 @@ export interface AppDeps {
   readonly jwtSecret?: string | undefined;
   /** Branch-PC (SQLite) only. Omitted on the web deploy, where the cloud database is backed up by its host. */
   readonly backupService?: BackupService | undefined;
-  /** Present only when CLOUD_URL and DEVICE_TOKEN are configured. */
-  readonly syncScheduler?: SyncScheduler | undefined;
+  /** Runs the sync loop; it has a scheduler only once this PC is connected to the website (or CLOUD_URL is set). */
+  readonly syncRuntime?: SyncRuntime | undefined;
 }
 
 export interface AppContext {
@@ -163,7 +165,9 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
   const asyncAuditWriter = new AsyncAuditWriter(asyncAuditRepo, ids, clock);
   const authUserRepo = new AuthUserRepository(driver);
   const authRoleRepo = new AuthRoleRepository(driver);
-  const authDeviceRepo = new AuthDeviceRepository(driver);
+  const syncCredentials = new SyncCredentialsStore(deps.db);
+  const syncRuntime = deps.syncRuntime ?? new SyncRuntime(deps.db, logger, syncCredentials);
+  const authDeviceRepo = new AuthDeviceRepository(driver, () => syncCredentials.get()?.deviceId);
 
   // Repositories
   const roleRepo = new RoleRepository(deps.db);
@@ -355,7 +359,8 @@ export function createApp(deps: AppDeps): { app: Express; ctx: AppContext } {
     analyticsCtrl,
     expenseCtrl,
     backupCtrl: deps.backupService ? new BackupController(deps.backupService) : undefined,
-    syncCtrl: new SyncController(new SyncService(new SyncRepository(deps.db), deps.syncScheduler ?? null)),
+    syncCtrl: new SyncController(new SyncService(new SyncRepository(deps.db), syncRuntime)),
+    syncSetupCtrl: new SyncSetupController(new SyncSetupService(deps.db, logger, syncCredentials, syncRuntime)),
     guard,
     authMiddleware,
   });

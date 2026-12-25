@@ -29,6 +29,8 @@ import type { ReportController } from '../controllers/report.controller.js';
 import type { PermissionGuard } from '../middlewares/permission.js';
 import type { RequestHandler } from 'express';
 import { authRoutes } from './auth.routes.js';
+import { syncSetupPublicRoutes, syncVerifyRoutes } from './syncSetup.routes.js';
+import type { SyncSetupController } from '../controllers/syncSetup.controller.js';
 import { roleRoutes } from './role.routes.js';
 import { userRoutes } from './user.routes.js';
 import { branchRoutes } from './branch.routes.js';
@@ -96,6 +98,7 @@ export interface RoutesDeps {
   readonly expenseCtrl: ExpenseController;
   readonly backupCtrl?: BackupController | undefined;
   readonly syncCtrl?: SyncController | undefined;
+  readonly syncSetupCtrl?: SyncSetupController | undefined;
   readonly guard: PermissionGuard;
   readonly authMiddleware: RequestHandler;
 }
@@ -104,6 +107,7 @@ export function buildRoutes(deps: RoutesDeps): Router {
   const api = Router();
 
   api.use('/auth', authRoutes(deps.authCtrl));
+  if (deps.syncSetupCtrl) api.use('/sync-setup', syncSetupPublicRoutes(deps.syncSetupCtrl));
 
   api.use(deps.authMiddleware);
 
@@ -137,6 +141,7 @@ export function buildRoutes(deps: RoutesDeps): Router {
   api.use('/expenses', expenseRoutes(deps.expenseCtrl, deps.guard));
   if (deps.backupCtrl) api.use('/backups', backupRoutes(deps.backupCtrl, deps.guard));
   if (deps.syncCtrl) api.use('/sync', syncRoutes(deps.syncCtrl, deps.guard));
+  if (deps.syncSetupCtrl) api.use('/sync', syncVerifyRoutes(deps.syncSetupCtrl, deps.guard));
 
   return api;
 }

@@ -72,7 +72,7 @@ const check = async (name, fn) => {
   try { await fn(); results.push(['PASS', name]); } catch (e) { results.push(['FAIL', name, String(e.message).split('\n')[0]]); }
 };
 
-export { call, check, results, pool, server, app, jwks, BASE };
+export { call, check, results, pool, server, app, jwks, BASE, H };
 if (process.argv[1].endsWith('pg-sim.mjs')) {
   const { runScenarios } = await import('./pg-scenarios.mjs');
   await runScenarios({ call, check, pool, assert });

@@ -1,5 +1,5 @@
 import type { SyncRepository } from '../repositories/sync.repository.js';
-import type { SyncScheduler } from '../sync/scheduler.js';
+import type { SyncRuntime } from '../sync/runtime.js';
 import { ConflictError } from '../utils/AppError.js';
 
 export type Connection = 'not_configured' | 'online' | 'offline' | 'syncing';
@@ -8,8 +8,10 @@ export type Connection = 'not_configured' | 'online' | 'offline' | 'syncing';
 export class SyncService {
   constructor(
     private readonly repo: SyncRepository,
-    private readonly scheduler: SyncScheduler | null,
+    private readonly runtime: SyncRuntime,
   ) {}
+
+  private get scheduler() { return this.runtime.current; }
 
   status() {
     const st = this.scheduler?.state;

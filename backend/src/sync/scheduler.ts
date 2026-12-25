@@ -29,7 +29,7 @@ export class SyncScheduler {
     private readonly pusher: SyncPusher,
     private readonly puller: SyncPuller,
     private readonly applier: SyncApplier,
-    private readonly uploader: AttachmentUploader,
+    private readonly uploader: AttachmentUploader | null,
     private readonly logger: Logger,
     private readonly deviceId: string,
     private readonly intervalMs: number = BASE_INTERVAL_MS,
@@ -74,7 +74,7 @@ export class SyncScheduler {
       if (pulled.rows.length > 0 || pulled.nextCursor !== this.puller.currentCursor()) {
         this.applier.apply(pulled.rows, { deviceId: this.deviceId, value: pulled.nextCursor });
       }
-      await this.uploader.uploadPending();
+      await this.uploader?.uploadPending();
 
       if (pushed.deviceRejected || pulled.deviceRejected) {
         this.deviceRejected = true;
